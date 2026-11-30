@@ -126,7 +126,10 @@ export async function onRequest({ request, env, params }) {
           if (cur && !cur.deleted) {
             const old = JSON.parse(cur.json), ownerId = ch.c === 'expenses' ? old.paidBy : (old.createdBy || old.from);
             if (!who || ownerId !== who) { rejected.push({ c: ch.c, id: d.id, why: 'not_yours', current: old }); continue; }
-          } else if (cur && cur.deleted) { continue; } // already deleted: ignore stale re-sends
+          } else if (cur && cur.deleted) { // already deleted: only its owner may bring it back (Undo); everyone else is ignored
+            const old = JSON.parse(cur.json), ownerId = ch.c === 'expenses' ? old.paidBy : (old.createdBy || old.from);
+            if (!who || ownerId !== who) continue;
+          }
           else if (ch.del) { continue; }                  // deleting something that does not exist
           else if (ch.c === 'expenses' && who && d.paidBy !== who) { rejected.push({ c: ch.c, id: d.id, why: 'not_yours', current: null }); continue; } // cannot add an expense "paid by" someone else
         }
