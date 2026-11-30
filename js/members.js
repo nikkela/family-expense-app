@@ -23,19 +23,17 @@ const Members={
           if(err){$('#werr').textContent=err;return}
           DB.createFamily(f,l,mb,fam);location.hash='#home';App.start();Install.maybeShow()};
       }else{$('#wform').innerHTML=`<p class="footnote">Enter the mobile number the family owner added for you.</p><div class="list"><div class="field"><label>Mobile</label><input id="jm" inputmode="numeric" maxlength="10" placeholder="10-digit number"></div></div>
-      <p class="footnote" id="werr" style="color:var(--red)"></p><button class="btn" id="go">Join</button>
-      <p class="footnote" style="text-align:center">Have a backup file? <a class="link" href="#" id="rest">Restore backup</a></p>`;
+      <p class="footnote" id="werr" style="color:var(--red)"></p><button class="btn" id="go">Join</button>`;
         $('#go').onclick=async()=>{const mb=$('#jm').value.replace(/\D/g,'');if(!Members.validMobile(mb)){$('#werr').textContent='Enter a valid 10-digit mobile number.';return}
-          $('#go').disabled=true;const ok=await Members.join(mb);$('#go').disabled=false;
-          if(ok){location.hash='#home';App.start()}else $('#werr').textContent=Sync.enabled?'No family found for this number. Ask the owner to add you first.':'Sync is off, so this device cannot find your family. Ask the owner to enable sync, or restore a backup.'};
-        $('#rest').onclick=e=>{e.preventDefault();Backup.pick()};}
+          $('#go').disabled=true;$('#werr').textContent='';let ok=false;
+          try{ok=await Members.join(mb)}catch(e){$('#werr').textContent=e.status?e.message:'Could not reach the server. Check your internet.'}
+          $('#go').disabled=false;if(ok){location.hash='#home';App.start()}};
+}
     };
     $$('#wseg button').forEach(b=>b.onclick=()=>draw(b.dataset.m));draw('new');
   },
   async join(mobile){
-    let m=DB.list('members').find(x=>x.mobile===mobile);
-    if(!m&&Sync.enabled){m=await Sync.lookupPhone(mobile)}
-    if(!m)return false;DB.setMe(m.id);return true;
+    const m=await Sync.login(mobile);return !!m;
   },
   balanceOf(id){return Split.balances()[id]||0},
   form(m){
@@ -50,6 +48,15 @@ const Members={
         if(isNew)DB.add('members',{firstName:f,lastName:l,mobile:mb,role:'member'});else DB.update('members',m.id,{firstName:f,lastName:l,mobile:mb});
         sh.close();toast(isNew?'Member added':'Member updated')}});
   },
+  async invite(){
+    const b=$('#inv');b.disabled=true;let link;
+    try{link=await Sync.invite()}catch(e){toast(e.message||'Could not create link');b.disabled=false;return}b.disabled=false;
+    const text=`Join ${DB.fam().name} on Family Expenses: ${link}`;
+    const sh=openSheet({title:'Invite Link',left:'Close',body:`<div class="card pad" style="word-break:break-all;font-size:14px">${esc(link)}</div><p class="footnote">Valid for 7 days. Anyone with this link can join ${esc(DB.fam().name)}.</p>
+      <button class="btn" id="ish">Share…</button><button class="btn sec" id="icp" style="margin-top:8px">Copy link</button><a class="btn sec" id="iwa" style="margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">Send on WhatsApp</a>`,
+      onMount(s){$('#ish',s.el).onclick=async()=>{if(navigator.share){try{await navigator.share({title:'Family Expenses',text:`Join ${DB.fam().name} on Family Expenses`,url:link})}catch(e){}}else{await navigator.clipboard?.writeText(link);toast('Link copied')}};
+        $('#icp',s.el).onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Link copied')}catch(e){prompt('Copy this link',link)}}}});
+  },
   async remove(m){
     if(m.role==='owner')return toast('The owner cannot be removed');
     if(Math.abs(Members.balanceOf(m.id))>=0.01)return confirmDlg({title:'Settle up first',msg:`${m.firstName} has an unsettled balance of ${inr(Members.balanceOf(m.id))}.`,ok:'OK',cancel:''});
@@ -61,10 +68,11 @@ const Members={
   screen(){
     const ms=DB.list('members');const me=DB.me();
     return`<div class="section"><div class="list">${ms.map(m=>`<div class="swipe" data-id="${m.id}"><div class="acts"><button class="e">Edit</button><button class="d">Delete</button></div><button class="row tap" data-id="${m.id}">${avatar(m)}<span class="grow"><span class="t">${esc(fullName(m))}${m.id===me?.id?' (you)':''}</span><span class="sub">${esc(m.mobile)} · ${m.role==='owner'?'Owner':'Member'}</span></span><span class="chev">›</span></button></div>`).join('')}</div>
-      <button class="btn sec" id="addm" style="margin-top:16px">Add Member</button></div>`;
+      ${me?.role==='owner'?`<button class="btn" id="inv" style="margin-top:16px">Invite with a link</button><p class="footnote">Share the link on WhatsApp or any app. Family members only enter their name and mobile number.</p>`:''}<button class="btn sec" id="addm" style="margin-top:${me?.role==='owner'?'4':'16'}px">Add Member Manually</button></div>`;
   },
   bind(){
     $('#addm').onclick=()=>Members.form();
+    const inv=$('#inv');if(inv)inv.onclick=Members.invite;
     const byId=id=>DB.byId('members',id);
     $$('.swipe .row').forEach(r=>r.onclick=()=>{if(r._swiped)return;Members.form(byId(r.closest('.swipe').dataset.id))});
     attachSwipe($('#view'),id=>Members.form(byId(id)),id=>Members.remove(byId(id)));

@@ -39,16 +39,13 @@ const App={
       <button class="row tap" id="swu"><span class="grow">Switch user</span><span class="val">${esc(me.firstName)}</span><span class="chev">›</span></button></div>
     <h3>Appearance</h3><div class="card pad"><div class="seg" id="th">${[['system','System'],['light','Light'],['dark','Dark']].map(([k,l])=>`<button data-k="${k}" class="${th===k?'on':''}">${l}</button>`).join('')}</div></div>
     <h3>App</h3><div class="list">${Install.settingsRow()}</div>
-    <h3>Backup</h3><div class="list"><button class="row tap" id="bx"><span class="grow">Export backup</span><span class="chev">›</span></button><button class="row tap" id="bi"><span class="grow">Import backup</span><span class="chev">›</span></button></div>
-    <p class="footnote">${Sync.enabled?'Cloud sync is on — your family sees updates in real time.':'Data is stored on this device. Add Firebase config in js/firebase-config.js to sync the whole family for free.'}</p>
-    <h3>Danger zone</h3><div class="list"><button class="row tap" id="rst"><span class="grow neg">Erase all data on this device</span></button></div>
+    <p class="footnote">${Sync.enabled?'Synced — your family sees updates within seconds.':'Connecting… your data is saved on this device and will sync when online.'}</p>
     <p class="footnote" style="text-align:center;margin-top:24px">Family Expenses v1.0</p></div>`},
   bindSettings(){
     $('#swu').onclick=()=>openSheet({title:'Who are you?',left:'Close',body:`<div class="list">${DB.list('members').map(m=>`<button class="row tap" data-id="${m.id}">${avatar(m)}<span class="grow">${esc(fullName(m))}</span>${m.id===DB.me().id?'<span class="pos">✓</span>':''}</button>`).join('')}</div>`,
       onMount(sh){$$('.row',sh.el).forEach(r=>r.onclick=()=>{DB.setMe(r.dataset.id);sh.close();toast('Switched user')})}});
     $$('#th button').forEach(b=>b.onclick=()=>{DB.setPref('theme',b.dataset.k);App.theme()});
-    $('#bx').onclick=Backup.export;$('#bi').onclick=Backup.pick;Install.bindSettings();
-    $('#rst').onclick=async()=>{if(await confirmDlg({title:'Erase all data?',msg:'This removes everything on this device. Export a backup first.',ok:'Erase',danger:true})){DB.replaceAll({});location.hash='';App.start()}};
+    Install.bindSettings();
   },
   theme(){const t=DB.pref('theme','system');if(t==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t;
     document.querySelector('meta[name=theme-color]:not([media])')?.setAttribute('content',getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())}
@@ -58,7 +55,9 @@ DB.onChange(()=>{if($('#view'))App.render(true)});
 document.addEventListener('DOMContentLoaded',async()=>{
   App.theme();Install.init();
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  Sync.init();
+  const inv=new URLSearchParams(location.search).get('invite');if(inv){Landing.invite(inv);return}
   if(Landing.needed()){Landing.show();return}
-  await Sync.init();App.start();Install.maybeShow();
+  App.start();Install.maybeShow();
   if(DB.fam())console.assert(Split.selfTest(),'Split self-test failed');
 });

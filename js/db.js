@@ -1,7 +1,7 @@
 /* Storage layer: localStorage first, optional Firestore mirror (see sync in db.sync) */
 const DB=(()=>{
   const KEY='fe.v1', COLS=['members','categories','expenses','settlements'];
-  const fresh=()=>({family:null,members:[],categories:[],expenses:[],settlements:[],me:null,prefs:{}});
+  const fresh=()=>({family:null,members:[],categories:[],expenses:[],settlements:[],me:null,prefs:{},sync:null,outbox:[]});
   let s; try{s=Object.assign(fresh(),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){s=fresh()}
   const subs=[]; let hook=null;
   const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -28,9 +28,8 @@ const DB=(()=>{
     },
     // used by Firebase sync / restore
     replaceAll(data){s=Object.assign(fresh(),data);save()},
-    applyRemote(c,o,del){const i=s[c].findIndex(x=>x.id===o.id);if(del){if(i>=0)s[c].splice(i,1)}else if(i>=0){if((o.updatedAt||o.createdAt||0)>=(s[c][i].updatedAt||s[c][i].createdAt||0))s[c][i]=o}else s[c].push(o);
-      try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){} subs.forEach(f=>f())},
-    export(){return JSON.stringify({app:'family-expense',version:1,exportedAt:new Date().toISOString(),data:s},null,2)},
+    persist(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}},
+    applyRemoteBatch(list){let n=0;list.forEach(({c,d,del})=>{const i=s[c].findIndex(x=>x.id===d.id);if(del){if(i>=0){s[c].splice(i,1);n++}}else if(i>=0){if((d.updatedAt||d.createdAt||0)>=(s[c][i].updatedAt||s[c][i].createdAt||0)){s[c][i]=d;n++}}else{s[c].push(d);n++}});if(n){api.persist();subs.forEach(f=>f())}return n},
     COLS
   };
   return api;

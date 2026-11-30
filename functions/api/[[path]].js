@@ -1,0 +1,158 @@
+/* Family Expenses API — Cloudflare Pages Function + D1 (free tier).
+   Bindings/secrets (set in Pages project settings): DB (D1), ADMIN_PHONE, ADMIN_PASSWORD, ADMIN_SECRET. */
+const COLS = ['members', 'categories', 'expenses', 'settlements'];
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const fail = (msg, status = 400) => json({ error: msg }, status);
+const hex = (n = 24) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+const enc = new TextEncoder();
+async function sha(s) { return new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
+async function safeEq(a, b) { const x = await sha(String(a)), y = await sha(String(b)); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; }
+async function hmac(secret, msg) { const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(msg)))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+const validMobile = m => /^[6-9]\d{9}$/.test(String(m));
+const validName = s => typeof s === 'string' && /^[\p{L}][\p{L} .'-]{0,39}$/u.test(s.trim());
+const cap = s => s.trim().replace(/\s+/g, ' ').replace(/^\p{L}/u, c => c.toUpperCase());
+
+async function authFamily(env, b) {
+  if (!b || typeof b.familyId !== 'string' || typeof b.key !== 'string') return null;
+  const f = await env.DB.prepare('SELECT * FROM families WHERE id=?').bind(b.familyId).first();
+  return f && await safeEq(f.fkey, b.key) ? f : null;
+}
+async function putDoc(env, familyId, col, doc, del) {
+  const r = await env.DB.prepare('UPDATE families SET rev=rev+1 WHERE id=? RETURNING rev').bind(familyId).first();
+  await env.DB.prepare('INSERT INTO docs(family_id,col,id,json,rev,deleted) VALUES(?,?,?,?,?,?) ON CONFLICT(family_id,col,id) DO UPDATE SET json=excluded.json,rev=excluded.rev,deleted=excluded.deleted')
+    .bind(familyId, col, doc.id, JSON.stringify(doc), r.rev, del ? 1 : 0).run();
+  return r.rev;
+}
+async function allDocs(env, familyId, since = 0) {
+  const { results } = await env.DB.prepare('SELECT col,json,rev,deleted FROM docs WHERE family_id=? AND rev>? ORDER BY rev LIMIT 2000').bind(familyId, since).all();
+  return results.map(r => ({ c: r.col, d: JSON.parse(r.json), del: !!r.deleted, rev: r.rev }));
+}
+function cleanDoc(col, d) {
+  if (!d || typeof d !== 'object' || typeof d.id !== 'string' || d.id.length > 64) return null;
+  if (JSON.stringify(d).length > 20000) return null;
+  if (col === 'expenses' && !(typeof d.amount === 'number' && d.amount > 0 && d.amount < 1e9)) return null;
+  if (col === 'members' && (!validMobile(d.mobile) || !validName(d.firstName || '') )) return null;
+  return d;
+}
+
+/* ---------- admin ---------- */
+async function adminOk(env, req) {
+  const t = (req.headers.get('authorization') || '').replace(/^Bearer /, ''); const [exp, sig] = t.split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  return safeEq(await hmac(env.ADMIN_SECRET, 'admin.' + exp), sig);
+}
+async function adminLogin(env, req, b) {
+  const ip = req.headers.get('cf-connecting-ip') || 'x', k = 'admin:' + ip, now = Date.now();
+  const a = await env.DB.prepare('SELECT * FROM attempts WHERE k=?').bind(k).first();
+  if (a && a.n >= 5 && now - a.ts < 15 * 60e3) return fail('Too many attempts. Try again in 15 minutes.', 429);
+  const ok = env.ADMIN_PASSWORD && b && await safeEq(env.ADMIN_PHONE, String(b.phone || '')) & await safeEq(env.ADMIN_PASSWORD, String(b.password || ''));
+  if (!ok) { await env.DB.prepare('INSERT INTO attempts(k,n,ts) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN ?-ts>900000 THEN 1 ELSE n+1 END,ts=?').bind(k, now, now, now).run(); return fail('Invalid phone or password', 401); }
+  await env.DB.prepare('DELETE FROM attempts WHERE k=?').bind(k).run();
+  const exp = String(now + 12 * 3600e3); return json({ token: exp + '.' + await hmac(env.ADMIN_SECRET, 'admin.' + exp) });
+}
+
+export async function onRequest({ request, env, params }) {
+  const path = '/' + (Array.isArray(params.path) ? params.path.join('/') : params.path || '');
+  const url = new URL(request.url);
+  try {
+    if (request.method === 'GET' && path === '/invite/info') {
+      const i = await env.DB.prepare('SELECT i.*,f.name FROM invites i JOIN families f ON f.id=i.family_id WHERE token=?').bind(url.searchParams.get('token') || '').first();
+      if (!i || i.revoked || i.expires_at < Date.now()) return fail('This invite link is no longer valid', 404);
+      return json({ familyName: i.name });
+    }
+    if (request.method === 'GET' && path === '/ping') return json({ ok: true });
+    if (request.method !== 'POST') {
+      if (path.startsWith('/admin/') && request.method === 'GET') { if (!await adminOk(env, request)) return fail('Unauthorized', 401);
+        if (path === '/admin/overview') {
+          const { results } = await env.DB.prepare(`SELECT f.id,f.name,f.created_at,
+            (SELECT COUNT(*) FROM docs d WHERE d.family_id=f.id AND d.col='members' AND d.deleted=0) members,
+            (SELECT COUNT(*) FROM docs d WHERE d.family_id=f.id AND d.col='expenses' AND d.deleted=0) expenses,
+            (SELECT COALESCE(SUM(json_extract(d.json,'$.amount')),0) FROM docs d WHERE d.family_id=f.id AND d.col='expenses' AND d.deleted=0) total
+            FROM families f ORDER BY f.created_at DESC`).all();
+          return json({ families: results });
+        }
+        if (path === '/admin/family') { const id = url.searchParams.get('id'); const f = await env.DB.prepare('SELECT id,name,owner_id,created_at FROM families WHERE id=?').bind(id).first();
+          if (!f) return fail('Not found', 404); return json({ family: f, docs: (await allDocs(env, id, 0)).filter(x => !x.del) }); }
+      }
+      return fail('Not found', 404);
+    }
+    const b = await request.json().catch(() => null);
+    if (!b) return fail('Bad request');
+
+    if (path === '/family/create') {
+      const f = b.family, o = b.owner;
+      if (!f || typeof f.id !== 'string' || !validName(f.name?.replace(/\d/g, 'a') || '') || !o || typeof o.id !== 'string' || !validMobile(o.mobile)) return fail('Invalid details');
+      if (await env.DB.prepare('SELECT 1 FROM families WHERE id=?').bind(f.id).first()) return fail('Family exists', 409);
+      if (await env.DB.prepare('SELECT 1 FROM phones WHERE mobile=?').bind(o.mobile).first()) return fail('This mobile number is already registered. Use “Join family” instead.', 409);
+      const key = hex(24);
+      await env.DB.prepare('INSERT INTO families(id,name,owner_id,fkey,rev,created_at) VALUES(?,?,?,?,0,?)').bind(f.id, String(f.name).slice(0, 60), o.id, key, Date.now()).run();
+      await env.DB.prepare('INSERT INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(o.mobile, f.id, o.id).run();
+      return json({ key });
+    }
+    if (path === '/sync') {
+      const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
+      const rejected = [];
+      for (const ch of (Array.isArray(b.changes) ? b.changes : []).slice(0, 200)) {
+        if (!COLS.includes(ch.c)) continue; const d = cleanDoc(ch.c, ch.d); if (!d) { rejected.push({ c: ch.c, id: ch.d?.id, why: 'invalid' }); continue; }
+        d.familyId = f.id;
+        if (ch.c === 'members') {
+          if (ch.del) { if (d.role === 'owner' || d.id === f.owner_id) { rejected.push({ c: 'members', id: d.id, why: 'owner' }); continue; } await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(d.id, f.id).run(); }
+          else { const p = await env.DB.prepare('SELECT * FROM phones WHERE mobile=?').bind(d.mobile).first();
+            if (p && p.family_id !== f.id) { rejected.push({ c: 'members', id: d.id, why: 'mobile' }); continue; }
+            if (p && p.member_id !== d.id) { rejected.push({ c: 'members', id: d.id, why: 'mobile' }); continue; }
+            await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(d.id, f.id).run();
+            await env.DB.prepare('INSERT OR REPLACE INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(d.mobile, f.id, d.id).run(); }
+        }
+        await putDoc(env, f.id, ch.c, d, !!ch.del);
+      }
+      const cur = await env.DB.prepare('SELECT rev FROM families WHERE id=?').bind(f.id).first();
+      const docs = await allDocs(env, f.id, Number(b.since) || 0);
+      return json({ rev: docs.length ? docs[docs.length - 1].rev : Math.max(Number(b.since) || 0, 0), head: cur.rev, docs, rejected });
+    }
+    if (path === '/login') {
+      if (!validMobile(b.mobile)) return fail('Enter a valid 10-digit mobile number');
+      const p = await env.DB.prepare('SELECT * FROM phones WHERE mobile=?').bind(b.mobile).first();
+      if (!p) return fail('No family found for this number. Ask the owner to add you first.', 404);
+      const f = await env.DB.prepare('SELECT * FROM families WHERE id=?').bind(p.family_id).first();
+      return json({ family: { id: f.id, name: f.name, ownerId: f.owner_id, createdAt: f.created_at }, memberId: p.member_id, key: f.fkey });
+    }
+    if (path === '/invite/create') {
+      const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
+      if (b.memberId !== f.owner_id) return fail('Only the owner can invite', 403);
+      const token = hex(16); await env.DB.prepare('INSERT INTO invites(token,family_id,created_at,expires_at) VALUES(?,?,?,?)').bind(token, f.id, Date.now(), Date.now() + 7 * 864e5).run();
+      return json({ token });
+    }
+    if (path === '/invite/join') {
+      const i = await env.DB.prepare('SELECT i.*,f.name FROM invites i JOIN families f ON f.id=i.family_id WHERE token=?').bind(String(b.token || '')).first();
+      if (!i || i.revoked || i.expires_at < Date.now()) return fail('This invite link is no longer valid', 404);
+      if (!validName(b.firstName || '') || !validName(b.lastName || '')) return fail('Enter your first and last name (letters only)');
+      if (!validMobile(b.mobile)) return fail('Enter a valid 10-digit mobile number');
+      if (await env.DB.prepare('SELECT 1 FROM phones WHERE mobile=?').bind(b.mobile).first()) return fail('This mobile number is already added', 409);
+      const m = { id: hex(8), familyId: i.family_id, firstName: cap(b.firstName), lastName: cap(b.lastName), mobile: b.mobile, role: 'member', createdAt: Date.now() };
+      await env.DB.prepare('INSERT INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(m.mobile, m.familyId, m.id).run();
+      await putDoc(env, i.family_id, 'members', m, false);
+      return json({ familyName: i.name, memberId: m.id });
+    }
+    if (path === '/admin/login') return adminLogin(env, request, b);
+    if (path.startsWith('/admin/')) {
+      if (!await adminOk(env, request)) return fail('Unauthorized', 401);
+      if (path === '/admin/save') { if (!COLS.includes(b.col) || !b.doc?.id || !b.familyId) return fail('Bad request'); b.doc.familyId = b.familyId; b.doc.updatedAt = Date.now();
+        if (b.col === 'members') {
+          if (!validMobile(b.doc.mobile)) return fail('Invalid mobile number');
+          const p = await env.DB.prepare('SELECT * FROM phones WHERE mobile=?').bind(b.doc.mobile).first();
+          if (p && (p.family_id !== b.familyId || p.member_id !== b.doc.id)) return fail('That mobile number already belongs to another member', 409);
+          await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(b.doc.id, b.familyId).run();
+          await env.DB.prepare('INSERT INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(b.doc.mobile, b.familyId, b.doc.id).run();
+        }
+        await putDoc(env, b.familyId, b.col, b.doc, false); return json({ ok: true }); }
+      if (path === '/admin/delete') {
+        if (b.col && b.id) { const r = await env.DB.prepare('SELECT json FROM docs WHERE family_id=? AND col=? AND id=?').bind(b.familyId, b.col, b.id).first(); if (!r) return fail('Not found', 404);
+          if (b.col === 'members') await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(b.id, b.familyId).run();
+          await putDoc(env, b.familyId, b.col, JSON.parse(r.json), true); return json({ ok: true }); }
+        await env.DB.batch([env.DB.prepare('DELETE FROM docs WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM phones WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM invites WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM families WHERE id=?').bind(b.familyId)]);
+        return json({ ok: true });
+      }
+    }
+    return fail('Not found', 404);
+  } catch (e) { return fail('Server error', 500); }
+}

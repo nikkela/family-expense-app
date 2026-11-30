@@ -1,0 +1,8 @@
+/sw.js
+  Cache-Control: no-cache
+/admin
+  X-Robots-Tag: noindex
+  Cache-Control: no-store
+/admin.html
+  X-Robots-Tag: noindex
+  Cache-Control: no-store

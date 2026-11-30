@@ -40,9 +40,9 @@ const Landing={
   steps(){
     if(Install.isIOS())return`<ol class="steps"><li><span class="n">${I.share}</span><span>Tap the <b>Share</b> button in Safari</span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Add to Home Screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Add</b>, then open <b>Expenses</b> from your Home Screen</span></li></ol>`;
     return`<ol class="steps"><li><span class="n">⋮</span><span>Tap the browser menu <b>⋮</b></span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Install</b>, then open <b>Expenses</b></span></li></ol>`},
-  show(){
+  show(banner){
     const ios=Install.isIOS();
-    $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>Family Expenses</h1><p class="mut l-sub">Track spending and split bills with your family.<br>Free · works offline</p>
+    $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>Family Expenses</h1>${banner?`<p class="pos" style="font-weight:600;margin:0 0 8px">${esc(banner)}</p>`:''}<p class="mut l-sub">Track spending and split bills with your family.<br>Free · works offline</p>
       <div class="l-box"><button class="btn" id="dl">${ios?'How to install':'Download App'}</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p></div></main>`;
     const msg=t=>$('#lmsg').textContent=t,steps=()=>{$('#lsteps').hidden=false;$('#dl').style.display='none'};
     $('#dl').onclick=async()=>{
@@ -56,4 +56,19 @@ const Landing={
     addEventListener('appinstalled',()=>Landing.done());
   },
   done(){$('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>App installed 🎉</h1><p class="mut l-sub">Open <b>Expenses</b> from your home screen to start.</p></main>`}
+,
+  /* invite link: family member enters only the details that are needed */
+  async invite(token){
+    const root=$('#app'),shell=(h)=>root.innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon">${h}</main>`;
+    if(DB.fam()&&DB.me()){shell(`<h1>You're already in ${esc(DB.fam().name)}</h1><p class="mut l-sub">Open the app to continue.</p>`);return}
+    let name;try{const r=await fetch('/api/invite/info?token='+encodeURIComponent(token));const j=await r.json();if(!r.ok)throw 0;name=j.familyName}
+    catch(e){shell(`<h1>Link expired</h1><p class="mut l-sub">Ask the family owner to send you a new invite link.</p>`);return}
+    shell(`<h1>Join ${esc(name)}</h1><p class="mut l-sub" style="margin-bottom:20px">Enter your details to join this family.</p><div class="l-box" style="text-align:left"><div class="list"><div class="field"><label>First name</label><input id="jf" autocomplete="given-name" autocapitalize="words"></div><div class="field"><label>Last name</label><input id="jl" autocomplete="family-name" autocapitalize="words"></div><div class="field"><label>Mobile</label><input id="jm" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10 digits"></div></div><p class="footnote" id="jerr" style="color:var(--red)"></p><button class="btn" id="jgo">Join</button></div>`);
+    $('#jgo').onclick=async()=>{const f=$('#jf').value.trim(),l=$('#jl').value.trim(),m=$('#jm').value.replace(/\D/g,''),err=$('#jerr');err.textContent='';
+      if(!Members.validName(f)||!Members.validName(l)){err.textContent='Enter your first and last name (letters only).';return}if(!Members.validMobile(m)){err.textContent='Enter a valid 10-digit mobile number.';return}
+      $('#jgo').disabled=true;
+      try{await Sync.api('invite/join',{token,firstName:f,lastName:l,mobile:m});await Sync.login(m);history.replaceState(null,'','/');
+        if(Install.isStandalone()){App.start();return}Landing.show(`You joined ${name}!`)}
+      catch(e){err.textContent=e.status?e.message:'Could not reach the server. Check your internet.';$('#jgo').disabled=false}}
+  }
 };
