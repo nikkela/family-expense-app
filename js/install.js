@@ -23,7 +23,7 @@ const Install={
   maybeShow(){if(!Install.shouldAsk()||Install.sheetOpen)return;if(!Install.deferred&&!Install.isIOS())return;setTimeout(()=>Install.sheet(),600)},
   sheet(manual){if(Install.sheetOpen||Install.installed())return;Install.sheetOpen=true;const ios=Install.isIOS()&&!Install.deferred,manual2=!ios&&!Install.deferred;
     const steps=(ios||manual2)?(manual2?`<ol class="steps"><li><span class="n">⋮</span><span>Tap the browser menu <b>⋮</b> (top-right)</span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Install</b> — the app opens like any other app</span></li></ol>`:`<ol class="steps"><li><span class="n">${I.share}</span><span>Tap the <b>Share</b> button in Safari's toolbar</span></li><li><span class="n">${I.addsq}</span><span>Scroll and tap <b>Add to Home Screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Add</b> — the app appears on your Home Screen</span></li></ol>`):'';
-    const sh=openSheet({noHeader:true,cls:'install',onClose(){Install.sheetOpen=false},body:`<div style="text-align:center;padding:12px 0 8px"><img src="icons/icon-192.png" width="84" height="84" style="border-radius:19px;box-shadow:0 8px 24px rgba(0,122,255,.35)" alt=""><h2 style="margin:14px 0 4px;font-size:22px">Install Family Expenses</h2>
+    const sh=openSheet({noHeader:true,cls:'install',onClose(){Install.sheetOpen=false},body:`<div style="text-align:center;padding:12px 0 8px"><img src="icons/icon-192.png" width="84" height="84" style="border-radius:19px;box-shadow:0 8px 24px rgba(0,122,255,.35)" alt=""><h2 style="margin:14px 0 4px;font-size:22px">Install ${esc(Brand.name())}</h2>
       <p class="mut" style="margin:0 0 12px">Get the app on your ${ios?'iPhone':'device'} — faster, full-screen and works offline.</p></div>${steps}
       ${ios||manual2?'':'<button class="btn" id="ins">Install</button>'}<button class="btn sec" id="later" style="margin-top:8px;background:none">${ios||manual2?'Got it':'Not now'}</button>`});
     const later=()=>{if(!manual)DB.setPref('installLater',Date.now());sh.close()};$('#later',sh.el).onclick=later;
@@ -38,24 +38,24 @@ const Landing={
   // ?web=1 is a hidden developer escape to use the app inside a normal browser tab
   needed(){return !Install.isStandalone()&&!/[?&]web=1/.test(location.search)},
   steps(){
-    if(Install.isIOS())return`<ol class="steps"><li><span class="n">${I.share}</span><span>Tap the <b>Share</b> button in Safari</span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Add to Home Screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Add</b>, then open <b>Expenses</b> from your Home Screen</span></li></ol>`;
-    return`<ol class="steps"><li><span class="n">⋮</span><span>Tap the browser menu <b>⋮</b></span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Install</b>, then open <b>Expenses</b></span></li></ol>`},
+    if(Install.isIOS())return`<ol class="steps"><li><span class="n">${I.share}</span><span>Tap the <b>Share</b> button in Safari</span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Add to Home Screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Add</b>, then open <b>${esc(Brand.name())}</b> from your Home Screen</span></li></ol>`;
+    return`<ol class="steps"><li><span class="n">⋮</span><span>Tap the browser menu <b>⋮</b></span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Install</b>, then open <b>${esc(Brand.name())}</b></span></li></ol>`},
   show(banner){
     const ios=Install.isIOS();
-    $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>Family Expenses</h1>${banner?`<p class="pos" style="font-weight:600;margin:0 0 8px">${esc(banner)}</p>`:''}<p class="mut l-sub">Track spending and split bills with your family.<br>Free · works offline</p>
+    $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>${esc(Brand.name())}</h1>${banner?`<p class="pos" style="font-weight:600;margin:0 0 8px">${esc(banner)}</p>`:''}<p class="mut l-sub">Track spending and split bills with your family.<br>Free · works offline</p>
       <div class="l-box"><button class="btn" id="dl">${ios?'How to install':'Download App'}</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p></div></main>`;
     const msg=t=>$('#lmsg').textContent=t,steps=()=>{$('#lsteps').hidden=false;$('#dl').style.display='none'};
     $('#dl').onclick=async()=>{
-      if(Install.installed()&&!Install.deferred){if(DB.pref('installed',false)&&!Install.isStandalone()){msg('Already installed — open “Expenses” from your home screen.')}return}
+      if(Install.installed()&&!Install.deferred){if(DB.pref('installed',false)&&!Install.isStandalone()){msg(`Already installed — open “${Brand.name()}” from your home screen.`)}return}
       if(Install.deferred){const d=Install.deferred;Install.deferred=null;d.prompt();const r=await d.userChoice;if(r.outcome==='accepted'){DB.setPref('installed',true);Landing.done()}else msg('No problem — tap Download App when you are ready.');return}
       steps()};
     // Android Chrome: first tap anywhere also opens the native install dialog
     addEventListener('beforeinstallprompt',()=>{if(!Landing.armed){Landing.armed=true;$('#dl').textContent='Download App'}});
     if(!ios)setTimeout(()=>{if(!Install.deferred&&!Install.installed())steps()},3500);
-    if(Install.installed())msg('Already installed — open “Expenses” from your home screen.');
+    if(Install.installed())msg(`Already installed — open “${Brand.name()}” from your home screen.`);
     addEventListener('appinstalled',()=>Landing.done());
   },
-  done(){$('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>App installed 🎉</h1><p class="mut l-sub">Open <b>Expenses</b> from your home screen to start.</p></main>`}
+  done(){$('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>App installed 🎉</h1><p class="mut l-sub">Open <b>${esc(Brand.name())}</b> from your home screen to start.</p></main>`}
 ,
   /* invite link: family member enters only the details that are needed */
   async invite(token){
@@ -67,7 +67,7 @@ const Landing={
     $('#jgo').onclick=async()=>{const f=$('#jf').value.trim(),l=$('#jl').value.trim(),m=$('#jm').value.replace(/\D/g,''),err=$('#jerr');err.textContent='';
       if(!Members.validName(f)||!Members.validName(l)){err.textContent='Enter your first and last name (letters only).';return}if(!Members.validMobile(m)){err.textContent='Enter a valid 10-digit mobile number.';return}
       $('#jgo').disabled=true;
-      try{await Sync.api('invite/join',{token,firstName:f,lastName:l,mobile:m});await Sync.login(m);history.replaceState(null,'','/');
+      try{await Sync.api('invite/join',{token,firstName:f,lastName:l,mobile:m});await Sync.login(m);history.replaceState(null,'','/');Brand.apply();
         if(Install.isStandalone()){App.start();return}Landing.show(`You joined ${name}!`)}
       catch(e){err.textContent=e.status?e.message:'Could not reach the server. Check your internet.';$('#jgo').disabled=false}}
   }

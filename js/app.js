@@ -17,10 +17,11 @@ const App={
   },
   render(keepScroll){
     if(DB.state.inactive){App.lock();return}
+    Brand.apply();
     if(!$('#view'))return;const r=App.route(),base=r.split('/')[0];const y=scrollY;
     Rep.killCharts();
     $$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.t===base));
-    const title=TITLES[r]||'Home';$('#lt').textContent=title;$('#nt').textContent=title;
+    const title=TITLES[r]||'Home';const big=r==='home'?Brand.name():title;$('#lt').textContent=big;$('#lt').style.fontSize=big.length>18?'28px':'';$('#nt').textContent=r==='home'?DB.fam().name:title;
     $('#na').innerHTML=r==='expenses'?'':r.includes('/')?`<button id="back" style="font-size:17px">‹ Settings</button>`:'';
     const nb=$('#na');if(r.includes('/')){nb.style.left='8px';nb.style.right='auto'}else{nb.style.left='';nb.style.right=''}
     $('#fab').style.display=(r==='home'||r==='expenses')?'grid':'none';
@@ -56,7 +57,7 @@ const App={
 addEventListener('hashchange',()=>App.render());
 DB.onChange(()=>{if($('#view'))App.render(true)});
 document.addEventListener('DOMContentLoaded',async()=>{
-  App.theme();Install.init();
+  App.theme();Brand.apply();Install.init();
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   Sync.init();
   const inv=new URLSearchParams(location.search).get('invite');if(inv){Landing.invite(inv);return}

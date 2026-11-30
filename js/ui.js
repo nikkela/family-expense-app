@@ -1,4 +1,12 @@
 /* Reusable UI: icons, avatar, sheet, dialog, toast, helpers */
+/* Brand: the app is named after the family, e.g. "Patel Family Expenses" */
+const Brand={
+  name(){const f=typeof DB!=='undefined'&&DB.fam();return f?(/expenses$/i.test(f.name)?f.name:f.name+' Expenses'):'Family Expenses'},
+  apply(){const n=Brand.name();document.title=n;
+    const m=document.querySelector('meta[name=apple-mobile-web-app-title]');if(m)m.content=n;
+    const l=document.querySelector('link[rel=manifest]');const f=typeof DB!=='undefined'&&DB.fam();
+    if(l&&f){const h='/api/manifest?n='+encodeURIComponent(f.name);if(l.getAttribute('href')!==h)l.setAttribute('href',h)}}
+};
 const $=(q,r=document)=>r.querySelector(q), $$=(q,r=document)=>[...r.querySelectorAll(q)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inr=(n,dec)=>{n=Number(n)||0;const neg=n<0;n=Math.abs(n);const d=dec??(Math.abs(n%1)>0.004?2:0);return (neg?'-':'')+'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:2})};

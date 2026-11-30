@@ -63,6 +63,14 @@ export async function onRequest({ request, env, params }) {
       return json({ familyName: i.name });
     }
     if (request.method === 'GET' && path === '/ping') return json({ ok: true });
+    if (request.method === 'GET' && path === '/manifest') {
+      let n = (url.searchParams.get('n') || '').trim(); if (!/^[\p{L}\p{N} .'&-]{1,40}$/u.test(n)) n = 'Family';
+      const full = /expenses$/i.test(n) ? n : n + ' Expenses', short = n.length <= 12 ? n : n.slice(0, 12).replace(/\s+\S*$/, '') || n.slice(0, 12);
+      return new Response(JSON.stringify({ id: '/', name: full, short_name: short, description: 'Track ' + full.toLowerCase() + ' and split bills.', start_url: '/?source=pwa', scope: '/', display: 'standalone', orientation: 'portrait',
+        background_color: '#F2F2F7', theme_color: '#F2F2F7', categories: ['finance', 'lifestyle'], launch_handler: { client_mode: 'navigate-existing' },
+        icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }),
+        { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=300' } });
+    }
     if (request.method !== 'POST') {
       if (path.startsWith('/admin/') && request.method === 'GET') { if (!await adminOk(env, request)) return fail('Unauthorized', 401);
         if (path === '/admin/overview') {
