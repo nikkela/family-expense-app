@@ -22,7 +22,7 @@ const Sync={
   start(){clearInterval(Sync.timer);Sync.timer=setInterval(()=>{if(!document.hidden)Sync.kick()},4000);
     addEventListener('online',Sync.kick);document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.kick()});Sync.kick()},
   async kick(){
-    const sy=DB.state.sync;if(!sy||Sync.busy||!navigator.onLine)return;Sync.busy=true;
+    const sy=DB.state.sync;if(!sy||Sync.busy||DB.state.removed||!navigator.onLine)return;Sync.busy=true;
     try{const batch=(DB.state.outbox||[]).slice(0,200);
       const r=await Sync.api('sync',{familyId:sy.familyId,key:sy.key,since:sy.rev,changes:batch});
       const sent=new Set(batch);DB.state.outbox=(DB.state.outbox||[]).filter(x=>!sent.has(x));sy.rev=r.rev;
@@ -31,7 +31,8 @@ const Sync={
         toast('That mobile number is already registered, so the change was not saved',null,null,5000)}});
       const wasLocked=DB.state.inactive;DB.state.inactive=false;DB.persist();if(!DB.applyRemoteBatch(r.docs))DB.persist();if(wasLocked)App.start();else if(bad)App.render(true);
       if(r.head>r.rev||(DB.state.outbox||[]).length)setTimeout(Sync.kick,200)}
-    catch(e){if(e.code==='inactive'&&!DB.state.inactive){DB.state.inactive=true;DB.persist();App.render()}}
+    catch(e){if(e.code==='inactive'&&!DB.state.inactive){DB.state.inactive=true;DB.persist();App.render()}
+      else if(e.status===401&&!DB.state.removed){DB.state.removed=true;DB.persist();clearInterval(Sync.timer);App.render()}}
     finally{Sync.busy=false}},
   /* join an existing family on this device by mobile number */
   async login(mobile){
