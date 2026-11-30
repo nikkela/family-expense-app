@@ -26,8 +26,10 @@ const Sync={
     try{const batch=(DB.state.outbox||[]).slice(0,200);
       const r=await Sync.api('sync',{familyId:sy.familyId,key:sy.key,since:sy.rev,changes:batch});
       const sent=new Set(batch);DB.state.outbox=(DB.state.outbox||[]).filter(x=>!sent.has(x));sy.rev=r.rev;
-      (r.rejected||[]).forEach(x=>{if(x.why==='mobile'){DB.state.members=DB.state.members.filter(m=>m.id!==x.id);toast('That mobile number is already registered with another family',null,null,5000)}});
-      const wasLocked=DB.state.inactive;DB.state.inactive=false;DB.persist();if(!DB.applyRemoteBatch(r.docs))DB.persist();if(wasLocked)App.start();
+      let bad=false;(r.rejected||[]).forEach(x=>{if(x.why==='mobile'){bad=true;const ms=DB.state.members,i=ms.findIndex(m=>m.id===x.id);
+        if(x.current){if(i>=0)ms[i]=x.current;else ms.push(x.current)}else if(i>=0)ms.splice(i,1);
+        toast('That mobile number is already registered, so the change was not saved',null,null,5000)}});
+      const wasLocked=DB.state.inactive;DB.state.inactive=false;DB.persist();if(!DB.applyRemoteBatch(r.docs))DB.persist();if(wasLocked)App.start();else if(bad)App.render(true);
       if(r.head>r.rev||(DB.state.outbox||[]).length)setTimeout(Sync.kick,200)}
     catch(e){if(e.code==='inactive'&&!DB.state.inactive){DB.state.inactive=true;DB.persist();App.render()}}
     finally{Sync.busy=false}},

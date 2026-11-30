@@ -114,8 +114,10 @@ export async function onRequest({ request, env, params }) {
         if (ch.c === 'members') {
           if (ch.del) { if (d.role === 'owner' || d.id === f.owner_id) { rejected.push({ c: 'members', id: d.id, why: 'owner' }); continue; } await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(d.id, f.id).run(); }
           else { const p = await env.DB.prepare('SELECT * FROM phones WHERE mobile=?').bind(d.mobile).first();
-            if (p && p.family_id !== f.id) { rejected.push({ c: 'members', id: d.id, why: 'mobile' }); continue; }
-            if (p && p.member_id !== d.id) { rejected.push({ c: 'members', id: d.id, why: 'mobile' }); continue; }
+            if (p && (p.family_id !== f.id || p.member_id !== d.id)) {
+              const cur = await env.DB.prepare("SELECT json,deleted FROM docs WHERE family_id=? AND col='members' AND id=?").bind(f.id, d.id).first();
+              rejected.push({ c: 'members', id: d.id, why: 'mobile', current: cur && !cur.deleted ? JSON.parse(cur.json) : null }); continue;
+            }
             await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(d.id, f.id).run();
             await env.DB.prepare('INSERT OR REPLACE INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(d.mobile, f.id, d.id).run(); }
         }

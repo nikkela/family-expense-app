@@ -46,7 +46,7 @@ const Members={
     const isNew=!m;
     const s=openSheet({title:isNew?'Add Member':'Edit Member',right:'Save',body:`<div class="list"><div class="field"><label>First name</label><input id="mf" value="${esc(m?.firstName||'')}" autocapitalize="words"></div>
       <div class="field"><label>Last name</label><input id="ml" value="${esc(m?.lastName||'')}" autocapitalize="words"></div>
-      <div class="field"><label>Mobile</label><input id="mm" inputmode="numeric" maxlength="10" value="${esc(m?.mobile||'')}"></div></div><p class="footnote" id="merr" style="color:var(--red)"></p>`,
+      <div class="field"><label>Mobile</label><input id="mm" inputmode="numeric" maxlength="10" value="${esc(m?.mobile||'')}"></div></div><p class="footnote">${isNew?'':'The mobile number is used to sign in on a new phone. Changing it stops the old number from signing in.'}</p><p class="footnote" id="merr" style="color:var(--red)"></p>`,
       async onRight(sh){const f=cap($('#mf',sh.el).value),l=cap($('#ml',sh.el).value),mb=$('#mm',sh.el).value.replace(/\D/g,'');
         const err=!Members.validName(f)?'Enter a valid first name.':!Members.validName(l)?'Enter a valid last name.':!Members.validMobile(mb)?'Enter a valid 10-digit mobile number.':
           DB.list('members').some(x=>x.mobile===mb&&x.id!==m?.id)?'This mobile number is already added.':'';
@@ -81,7 +81,10 @@ const Members={
     $('#addm').onclick=()=>Members.form();
     const inv=$('#inv');if(inv)inv.onclick=Members.invite;
     const byId=id=>DB.byId('members',id);
-    $$('.swipe .row').forEach(r=>r.onclick=()=>{if(r._swiped)return;Members.form(byId(r.closest('.swipe').dataset.id))});
-    attachSwipe($('#view'),id=>Members.form(byId(id)),id=>Members.remove(byId(id)));
+    const me=DB.me(),owner=me?.role==='owner';
+    const edit=id=>{const m=byId(id);if(!owner&&m.id!==me.id)return toast('Only the owner can edit other members');Members.form(m)};
+    const del=id=>{if(!owner)return toast('Only the owner can remove members');Members.remove(byId(id))};
+    $$('.swipe .row').forEach(r=>r.onclick=()=>{if(r._swiped)return;edit(r.closest('.swipe').dataset.id)});
+    attachSwipe($('#view'),edit,del);
   }
 };

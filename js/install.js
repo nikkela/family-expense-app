@@ -52,7 +52,7 @@ const Landing={
       steps()};
     // Android Chrome: first tap anywhere also opens the native install dialog
     addEventListener('beforeinstallprompt',()=>{if(!Landing.armed){Landing.armed=true;$('#dl').textContent='Download App'}});
-    if(!ios)setTimeout(()=>{if(!Install.deferred&&!Install.installed()&&$('#lsteps'))steps()},3500);
+    if(ios)steps();else setTimeout(()=>{if(!Install.deferred&&!Install.installed()&&$('#lsteps'))steps()},3500);
     if(Install.installed())msg(`Already installed — open “${Brand.name()}” from your home screen.`);
     addEventListener('appinstalled',()=>Landing.done());
   },
