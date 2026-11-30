@@ -43,6 +43,7 @@ const Members={
   balanceOf(id){return Split.balances()[id]||0},
   form(m){
     const isNew=!m;
+    if(isNew&&DB.me()?.role!=='owner'){toast('Only the family owner can add members');return}
     const s=openSheet({title:isNew?'Add Member':'Edit Member',right:'Save',body:`<div class="list"><div class="field"><label>First name</label><input id="mf" value="${esc(m?.firstName||'')}" autocapitalize="words"></div>
       <div class="field"><label>Last name</label><input id="ml" value="${esc(m?.lastName||'')}" autocapitalize="words"></div>
       <div class="field"><label>Mobile</label><input id="mm" inputmode="numeric" maxlength="10" value="${esc(m?.mobile||'')}"></div></div><p class="footnote">${isNew?'':'The mobile number is used to sign in on a new phone. Changing it stops the old number from signing in.'}</p><p class="footnote" id="merr" style="color:var(--red)"></p>`,
@@ -74,10 +75,10 @@ const Members={
   screen(){
     const ms=DB.list('members');const me=DB.me();
     return`<div class="section"><div class="list">${ms.map(m=>`<div class="swipe" data-id="${m.id}"><div class="acts"><button class="e">Edit</button><button class="d">Delete</button></div><button class="row tap" data-id="${m.id}">${avatar(m)}<span class="grow"><span class="t">${esc(fullName(m))}${m.id===me?.id?' (you)':''}</span><span class="sub">${esc(m.mobile)} · ${m.role==='owner'?'Owner':'Member'}</span></span><span class="chev">›</span></button></div>`).join('')}</div>
-      ${me?.role==='owner'?`<button class="btn" id="inv" style="margin-top:16px">Invite with a link</button><p class="footnote">Share the link on WhatsApp or any app. Family members only enter their name and mobile number.</p>`:''}<button class="btn sec" id="addm" style="margin-top:${me?.role==='owner'?'4':'16'}px">Add Member Manually</button></div>`;
+      ${me?.role==='owner'?`<button class="btn" id="inv" style="margin-top:16px">Invite with a link</button><p class="footnote">Share the link on WhatsApp or any app. Family members only enter their name and mobile number.</p>`:''}${me?.role==='owner'?'<button class="btn sec" id="addm" style="margin-top:4px">Add Member Manually</button>':'<p class="footnote" style="text-align:center;margin-top:16px">Only the family owner can add or remove members.</p>'}</div>`;
   },
   bind(){
-    $('#addm').onclick=()=>Members.form();
+    const am=$('#addm');if(am)am.onclick=()=>Members.form();
     const inv=$('#inv');if(inv)inv.onclick=Members.invite;
     const byId=id=>DB.byId('members',id);
     const me=DB.me(),owner=me?.role==='owner';

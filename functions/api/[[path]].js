@@ -154,6 +154,19 @@ export async function onRequest({ request, env, params }) {
           else if (ch.c === 'expenses' && who && d.paidBy !== who) { rejected.push({ c: ch.c, id: d.id, why: 'not_yours', current: null }); continue; } // cannot add an expense "paid by" someone else
         }
         if (ch.c === 'members') {
+          // Only the family owner adds or removes members. A member may edit only their own details (never their role).
+          const who = typeof b.memberId === 'string' ? b.memberId : null, isOwner = !!who && who === f.owner_id;
+          const mcur = await env.DB.prepare("SELECT json,deleted FROM docs WHERE family_id=? AND col='members' AND id=?").bind(f.id, d.id).first();
+          const mno = old => { rejected.push({ c: 'members', id: d.id, why: 'not_yours', current: old || null }); };
+          if (!mcur || mcur.deleted) {
+            if (mcur && mcur.deleted) continue;
+            if (ch.del) continue;
+            if (!isOwner) { mno(null); continue; }                   // adding a member: owner only
+          } else {
+            const old = JSON.parse(mcur.json);
+            if (ch.del) { if (!isOwner) { mno(old); continue; } }    // removing a member: owner only
+            else if (!(isOwner || who === d.id) || d.role !== old.role) { mno(old); continue; } // editing: the owner, or the member themselves; the role never changes
+          }
           if (ch.del) { if (d.role === 'owner' || d.id === f.owner_id) { rejected.push({ c: 'members', id: d.id, why: 'owner' }); continue; } await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(d.id, f.id).run(); }
           else { const p = await env.DB.prepare('SELECT * FROM phones WHERE mobile=?').bind(d.mobile).first();
             if (p && (p.family_id !== f.id || p.member_id !== d.id)) {
