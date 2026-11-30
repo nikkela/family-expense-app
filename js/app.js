@@ -56,7 +56,8 @@ const App={
 };
 addEventListener('hashchange',()=>App.render());
 DB.onChange(()=>{if($('#view'))App.render(true)});
-document.addEventListener('DOMContentLoaded',async()=>{
+document.addEventListener('DOMContentLoaded',()=>{boot().finally(()=>{window.hideSplash&&window.hideSplash()})});
+async function boot(){
   App.theme();Brand.apply();Install.init();
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   Sync.init();
@@ -64,4 +65,4 @@ document.addEventListener('DOMContentLoaded',async()=>{
   if(Landing.needed()){Landing.show();return}
   App.start();Install.maybeShow();
   if(DB.fam())console.assert(Split.selfTest(),'Split self-test failed');
-});
+}

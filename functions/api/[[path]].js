@@ -68,6 +68,7 @@ export async function onRequest({ request, env, params }) {
       const full = /expenses$/i.test(n) ? n : n + ' Expenses'; // iPhone uses short_name for the Add to Home Screen label, so keep the full name (never cut it)
       return new Response(JSON.stringify({ id: '/', name: full, short_name: full, description: 'Track ' + full.toLowerCase() + ' and split bills.', start_url: '/?source=pwa', scope: '/', display: 'standalone', orientation: 'portrait',
         background_color: '#F2F2F7', theme_color: '#F2F2F7', categories: ['finance', 'lifestyle'], launch_handler: { client_mode: 'navigate-existing' },
+        related_applications: [{ platform: 'webapp', url: url.origin + '/api/manifest?n=' + encodeURIComponent(n) }], prefer_related_applications: false,
         icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }),
         { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=300' } });
     }

@@ -45,11 +45,11 @@ const Landing={
     const ios=Install.isIOS();
     $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>${esc(Brand.name())}</h1>${banner?`<p class="pos" style="font-weight:600;margin:0 0 8px">${esc(banner)}</p>`:''}<p class="mut l-sub">Track spending and split bills with your family.<br>Free · works offline</p>
       <div class="l-box"><button class="btn" id="dl">Download App</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p></div></main>`;
-    const msg=t=>$('#lmsg').textContent=t,steps=()=>{$('#lsteps').hidden=false;$('#dl').style.display='none'};
+    const msg=t=>$('#lmsg').textContent=t,steps=()=>{$('#lsteps').hidden=false;if(ios)$('#dl').style.display='none'};
     $('#dl').onclick=async()=>{
       if(Install.installed()&&!Install.deferred){if(DB.pref('installed',false)&&!Install.isStandalone()){msg(`Already installed — open “${Brand.name()}” from your home screen.`)}return}
       if(Install.deferred){const d=Install.deferred;Install.deferred=null;d.prompt();const r=await d.userChoice;if(r.outcome==='accepted'){DB.setPref('installed',true);Landing.done()}else msg('No problem — tap Download App when you are ready.');return}
-      steps()};
+      steps();if(!ios){msg('This browser needs one extra step. Follow the steps below.');$('#lsteps').scrollIntoView({behavior:'smooth',block:'center'})}};
     // Android Chrome: first tap anywhere also opens the native install dialog
     addEventListener('beforeinstallprompt',()=>{if(!Landing.armed){Landing.armed=true;$('#dl').textContent='Download App'}});
     if(ios)steps();else setTimeout(()=>{if(!Install.deferred&&!Install.installed()&&$('#lsteps'))steps()},3500);

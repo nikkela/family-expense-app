@@ -1,4 +1,4 @@
-const VERSION='fe-v3';
+const VERSION='fe-v4';
 const SHELL=['./','index.html','manifest.json','css/style.css','js/db.js','js/ui.js','js/sync.js','js/split.js','js/members.js','js/expenses.js','js/reports.js','js/install.js','js/app.js','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','icons/favicon-32.png'];
 const CDN=['https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(async c=>{await c.addAll(SHELL);await Promise.all(CDN.map(u=>c.add(u).catch(()=>{})))}).then(()=>self.skipWaiting()))});

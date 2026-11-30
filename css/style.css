@@ -139,3 +139,4 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}table.t td,table.t th
 .l-box{width:100%;max-width:340px}.l-box .steps{text-align:left;background:var(--card);border-radius:var(--r-card);padding:4px 16px;box-shadow:var(--shadow)}
 
 .sheet .welcome{padding:0 0 16px}
+.l-box #lsteps{margin-top:14px}
