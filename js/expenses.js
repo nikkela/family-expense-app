@@ -32,9 +32,10 @@ const Exp={
     return DB.list('expenses').filter(e=>{if(e.date<a||e.date>b)return false;if(f.member&&e.paidBy!==f.member)return false;if(f.cats.length&&!f.cats.includes(e.categoryId))return false;if(f.mode&&e.paymentMode!==f.mode)return false;
       if(q){const c=DB.byId('categories',e.categoryId);if(!((e.note||'').toLowerCase().includes(q)||(c?.name||'').toLowerCase().includes(q)||String(e.amount).includes(q)))return false}return true})
       .sort((x,y)=>y.date.localeCompare(x.date)||y.createdAt-x.createdAt)},
+  mine(e){const me=DB.me();return !!me&&e.paidBy===me.id}, // only the person who paid can change an expense
   rowHtml(e,swipe=true){const c=DB.byId('categories',e.categoryId),p=DB.byId('members',e.paidBy);
     const r=`<button class="row tap" data-id="${e.id}"><span class="dot" style="background:${c?.color||'#8E8E93'}"></span><span class="grow"><span class="t">${esc(c?.name||'Uncategorised')}</span><span class="sub">${esc(e.note||e.paymentMode)}${e.splitType&&e.splitType!=='none'?' · split':''}</span></span>${avatar(p,'s')}<span class="amt">${inr(e.amount)}</span></button>`;
-    return swipe?`<div class="swipe" data-id="${e.id}"><div class="acts"><button class="e">Edit</button><button class="d">Delete</button></div>${r}</div>`:r},
+    return swipe&&Exp.mine(e)?`<div class="swipe" data-id="${e.id}"><div class="acts"><button class="e">Edit</button><button class="d">Delete</button></div>${r}</div>`:r},
   screen(){
     const f=Exp.filters,list=Exp.apply(),total=list.reduce((s,e)=>s+e.amount,0);
     const days={};list.forEach(e=>(days[e.date]=days[e.date]||[]).push(e));
@@ -52,7 +53,7 @@ const Exp={
     $('#flt').onclick=()=>Exp.filterSheet();
     Exp.bindRows($('#view'));
   },
-  bindRows(root){$$('.swipe .row',root).forEach(r=>r.onclick=()=>{if(r._swiped)return;Exp.detail(r.dataset.id)});
+  bindRows(root){$$('.row[data-id]',root).forEach(r=>r.onclick=()=>{if(r._swiped)return;Exp.detail(r.dataset.id)});
     attachSwipe(root,id=>Exp.form(DB.byId('expenses',id)),id=>Exp.del(id))},
   filterSheet(){const f={...Exp.filters,cats:[...Exp.filters.cats]};
     const body=()=>`<div class="seg" id="fr" style="margin-bottom:16px">${[['month','This month'],['last','Last month'],['all','All'],['custom','Custom']].map(([k,l])=>`<button data-k="${k}" class="${f.range===k?'on':''}">${l}</button>`).join('')}</div>
@@ -69,16 +70,18 @@ const Exp={
       $$('#fc .chip',b).forEach(x=>x.onclick=()=>{const i=f.cats.indexOf(x.dataset.id);i<0?f.cats.push(x.dataset.id):f.cats.splice(i,1);x.classList.toggle('on')});
       $$('#fp .chip',b).forEach(x=>x.onclick=()=>{f.mode=x.dataset.m;b.innerHTML=body();wire()})};wire()},
   detail(id){const e=DB.byId('expenses',id);if(!e)return;const c=DB.byId('categories',e.categoryId),p=DB.byId('members',e.paidBy);
-    const sh=openSheet({title:'Expense',left:'Close',right:'Edit',onRight(s){s.close();Exp.form(e)},body:`<div class="card pad" style="text-align:center"><div class="big">${inr(e.amount)}</div><div class="mut"><span class="dot" style="display:inline-block;background:${c?.color}"></span> ${esc(c?.name||'—')}</div></div>
+    const own=Exp.mine(e);
+    const sh=openSheet({title:'Expense',left:'Close',right:own?'Edit':'',onRight(s){if(own){s.close();Exp.form(e)}},body:`<div class="card pad" style="text-align:center"><div class="big">${inr(e.amount)}</div><div class="mut"><span class="dot" style="display:inline-block;background:${c?.color}"></span> ${esc(c?.name||'—')}</div></div>
       <div class="list"><div class="row"><span class="grow">Date</span><span class="val">${fmtDate(e.date)}</span></div><div class="row"><span class="grow">Paid by</span><span class="val">${esc(fullName(p))}</span></div><div class="row"><span class="grow">Payment</span><span class="val">${esc(e.paymentMode)}</span></div>${e.note?`<div class="row"><span class="grow">Note</span><span class="val">${esc(e.note)}</span></div>`:''}</div>
       ${e.splits?.length&&e.splitType!=='none'?`<h3 class="footnote">Split · ${e.splitType}</h3><div class="list">${e.splits.map(s=>`<div class="row">${avatar(DB.byId('members',s.memberId),'s')}<span class="grow">${esc(fullName(DB.byId('members',s.memberId)))}</span><span class="amt">${inr(s.share)}</span></div>`).join('')}</div>`:''}
-      <button class="btn danger" id="dd">Delete Expense</button>`});
-    $('#dd',sh.el).onclick=()=>{sh.close();Exp.del(id)}},
-  async del(id){const e=DB.byId('expenses',id);if(!e)return;if(!await confirmDlg({title:'Delete expense?',msg:inr(e.amount),ok:'Delete',danger:true}))return;
+      ${own?'<button class="btn danger" id="dd">Delete Expense</button>':`<p class="footnote" style="text-align:center">Only ${esc(p?p.firstName:'the person who paid')} can change this expense.</p>`}`});
+    const dd=$('#dd',sh.el);if(dd)dd.onclick=()=>{sh.close();Exp.del(id)}},
+  async del(id){const e=DB.byId('expenses',id);if(!e)return;if(!Exp.mine(e))return toast('Only the person who paid can delete this expense');if(!await confirmDlg({title:'Delete expense?',msg:inr(e.amount),ok:'Delete',danger:true}))return;
     const copy=DB.remove('expenses',id);toast('Expense deleted','Undo',()=>DB.restore('expenses',copy),5000)},
   /* add / edit sheet */
   form(e){
     const members=DB.list('members'),me=DB.me();const edit=!!e;
+    if(e&&!Exp.mine(e)){toast('Only the person who paid can edit this expense');return}
     const st={amount:e?.amount||'',cat:e?DB.byId('categories',e.categoryId)?.name||'':'',date:e?.date||todayStr(),note:e?.note||'',paidBy:e?.paidBy||me?.id||members[0]?.id,mode:e?.paymentMode||'UPI',
       split:!!(e&&e.splitType&&e.splitType!=='none'),type:e&&e.splitType&&e.splitType!=='none'?e.splitType:'equal',sel:new Set(e?.splits?.map(s=>s.memberId)||members.map(m=>m.id)),vals:{}};
     if(e?.splits)e.splits.forEach(s=>st.vals[s.memberId]=e.splitType==='percent'?round2(s.share/e.amount*100):s.share);
@@ -93,7 +96,8 @@ const Exp={
       if(shares.length&&Math.abs(left)<0.005){const p=shares.find(x=>x.memberId===st.paidBy)||shares[0];p.share=(Math.round(p.share*100)+diff)/100}
       return{ok:Math.abs(left)<0.005&&t>0,msg:left>0?`${left}% left`:left<0?`${-left}% over`:'',shares}}
     function valid(){return total()>0&&st.cat.trim()&&(!st.split||splitState().ok)}
-    function refreshState(){sh.setRightDisabled(!valid());const m=$('#smsg',R);if(m){const s=splitState();m.textContent=s.msg;m.style.color=s.ok?'var(--green)':'var(--red)'}
+    function refreshState(){sh.setRightDisabled(!valid());const m=$('#smsg',R);if(m){const s=splitState();
+        const n=st.sel.size;m.textContent=st.type==='equal'&&n&&total()>0?`${n} ${n===1?'person':'people'} · about ${inr(total()/n,2)} each`:s.msg;m.style.color=s.ok?'var(--green)':'var(--red)'}
       if(st.split&&st.type==='equal'){const s=splitState();$$('[data-eq]',R).forEach(x=>{const sh=s.shares.find(y=>y.memberId===x.dataset.eq);x.textContent=sh?inr(sh.share,2):''})}}
     function draw(){
       const suggestions=Cats.all().filter(c=>!st.cat||c.name.toLowerCase().includes(st.cat.toLowerCase())).slice(0,12);
@@ -106,6 +110,7 @@ const Exp={
       <div class="chips" id="em" style="padding:8px 0">${['UPI','Cash','Card','Bank'].map(m=>`<button class="chip ${st.mode===m?'on':''}" data-m="${m}">${m}</button>`).join('')}</div>
       ${members.length>1?`<div class="list"><button class="row tap" id="es"><span class="grow">Split this expense</span><span class="switch ${st.split?'on':''}"></span></button></div>`:''}
       ${st.split?`<div class="seg" id="et" style="margin-bottom:12px">${[['equal','Equal'],['amount','Amount'],['percent','%']].map(([k,l])=>`<button data-k="${k}" class="${st.type===k?'on':''}">${l}</button>`).join('')}</div>
+      <h3 class="footnote" style="margin:4px 4px 6px">Split between — tap to choose who shares</h3>
       <div class="list">${members.map(m=>`<div class="row" data-m="${m.id}"><button class="check ${st.sel.has(m.id)?'on':''}" data-chk="${m.id}" aria-label="Include ${esc(m.firstName)}">${st.sel.has(m.id)?I.tick:''}</button>${avatar(m,'s')}<span class="grow">${esc(m.firstName)}</span>
         ${st.sel.has(m.id)?(st.type==='equal'?`<span class="val" data-eq="${m.id}"></span>`:`<input class="sv" data-v="${m.id}" inputmode="decimal" placeholder="${st.type==='percent'?'%':'₹'}" value="${esc(st.vals[m.id]??'')}" style="width:80px;text-align:right;border:0;background:var(--fill);border-radius:8px;padding:6px 8px;font-size:16px">`):''}</div>`).join('')}</div><p class="footnote" id="smsg" style="font-weight:600"></p>`:''}
       ${edit?`<button class="btn danger" id="edel" style="margin-top:12px">Delete Expense</button>`:''}`;wire();refreshState()}
