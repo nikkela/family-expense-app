@@ -64,4 +64,4 @@ Full detailed breakdown with "done when" checks: [TASKS.md](TASKS.md)
 - Local: `python3 -m http.server 8000` → open http://localhost:8000
 - Deploy: hosted on Cloudflare Pages (project `family-expense-app`), auto-deploys on every push to the production branch.
 - Visiting the site link shows only a "Download App" page (Android one-tap install, iPhone Add to Home Screen steps). The app itself opens once installed. For development use `?web=1` to run it in a browser tab.
-- Family sync, invite links and the admin console run on Cloudflare Pages Functions + D1 (free tier): see `functions/api`. Admin console: `/admin` (phone and password stored as Cloudflare secrets).
+- Family sync, invite links and the admin console run on Cloudflare Pages Functions + D1 (free tier): see `functions/api` and `schema.sql`. Admin console: `/admin` (phone and password stored as Cloudflare secrets); admins can set any family Active or Inactive (inactive families are locked out).

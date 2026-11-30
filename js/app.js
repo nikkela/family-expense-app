@@ -3,7 +3,9 @@ const TABS=[['home','Home','home'],['expenses','Expenses','list'],['split','Spli
 const TITLES={home:'Home',expenses:'Expenses',split:'Split',reports:'Reports',settings:'Settings','settings/members':'Family','settings/categories':'Categories'};
 const App={
   route(){return (location.hash||'#home').slice(1)},
+  lock(){$('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon" style="filter:grayscale(1);opacity:.6"><h1>Family inactive</h1><p class="mut l-sub">This family account is currently inactive, so the app can't be used.<br>Please contact the admin to activate it.</p></main>`},
   start(){
+    if(DB.state.inactive){App.lock();return}
     if(!DB.fam()||!DB.list('members').length){Members.welcome();Install.maybeShow();return}
     if(!DB.me())DB.setMe(DB.fam().ownerId||DB.list('members')[0].id);
     $('#app').innerHTML=`<header class="navbar" id="nb"><span class="small" id="nt"></span><span class="nav-act" id="na"></span></header><h1 class="large-title" id="lt"></h1><div id="inst"></div><main id="view"></main>
@@ -14,6 +16,7 @@ const App={
     App.render();
   },
   render(keepScroll){
+    if(DB.state.inactive){App.lock();return}
     if(!$('#view'))return;const r=App.route(),base=r.split('/')[0];const y=scrollY;
     Rep.killCharts();
     $$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.t===base));

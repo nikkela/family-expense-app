@@ -4,7 +4,7 @@ const Sync={
   get enabled(){return !!DB.state.sync},
   async api(path,body){
     const r=await fetch('/api/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
-    const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Request failed'),{status:r.status});return j},
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Request failed'),{status:r.status,code:j.code});return j},
   init(){
     DB.setHook((op,c,o)=>Sync.queue(op,c,o));
     if(DB.fam()&&!DB.state.sync)Sync.register();else if(DB.state.sync)Sync.start();
@@ -27,9 +27,9 @@ const Sync={
       const r=await Sync.api('sync',{familyId:sy.familyId,key:sy.key,since:sy.rev,changes:batch});
       const sent=new Set(batch);DB.state.outbox=(DB.state.outbox||[]).filter(x=>!sent.has(x));sy.rev=r.rev;
       (r.rejected||[]).forEach(x=>{if(x.why==='mobile'){DB.state.members=DB.state.members.filter(m=>m.id!==x.id);toast('That mobile number is already registered with another family',null,null,5000)}});
-      DB.persist();if(!DB.applyRemoteBatch(r.docs))DB.persist();
+      const wasLocked=DB.state.inactive;DB.state.inactive=false;DB.persist();if(!DB.applyRemoteBatch(r.docs))DB.persist();if(wasLocked)App.start();
       if(r.head>r.rev||(DB.state.outbox||[]).length)setTimeout(Sync.kick,200)}
-    catch(e){if(e.status===401){/* family removed by admin */}}
+    catch(e){if(e.code==='inactive'&&!DB.state.inactive){DB.state.inactive=true;DB.persist();App.render()}}
     finally{Sync.busy=false}},
   /* join an existing family on this device by mobile number */
   async login(mobile){

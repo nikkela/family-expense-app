@@ -12,6 +12,7 @@ const validMobile = m => /^[6-9]\d{9}$/.test(String(m));
 const validName = s => typeof s === 'string' && /^[\p{L}][\p{L} .'-]{0,39}$/u.test(s.trim());
 const cap = s => s.trim().replace(/\s+/g, ' ').replace(/^\p{L}/u, c => c.toUpperCase());
 
+const inactive = () => json({ error: 'This family is inactive. Please contact the admin.', code: 'inactive' }, 403);
 async function authFamily(env, b) {
   if (!b || typeof b.familyId !== 'string' || typeof b.key !== 'string') return null;
   const f = await env.DB.prepare('SELECT * FROM families WHERE id=?').bind(b.familyId).first();
@@ -56,22 +57,23 @@ export async function onRequest({ request, env, params }) {
   const url = new URL(request.url);
   try {
     if (request.method === 'GET' && path === '/invite/info') {
-      const i = await env.DB.prepare('SELECT i.*,f.name FROM invites i JOIN families f ON f.id=i.family_id WHERE token=?').bind(url.searchParams.get('token') || '').first();
+      const i = await env.DB.prepare('SELECT i.*,f.name,f.active FROM invites i JOIN families f ON f.id=i.family_id WHERE token=?').bind(url.searchParams.get('token') || '').first();
       if (!i || i.revoked || i.expires_at < Date.now()) return fail('This invite link is no longer valid', 404);
+      if (!i.active) return inactive();
       return json({ familyName: i.name });
     }
     if (request.method === 'GET' && path === '/ping') return json({ ok: true });
     if (request.method !== 'POST') {
       if (path.startsWith('/admin/') && request.method === 'GET') { if (!await adminOk(env, request)) return fail('Unauthorized', 401);
         if (path === '/admin/overview') {
-          const { results } = await env.DB.prepare(`SELECT f.id,f.name,f.created_at,
+          const { results } = await env.DB.prepare(`SELECT f.id,f.name,f.created_at,f.active,
             (SELECT COUNT(*) FROM docs d WHERE d.family_id=f.id AND d.col='members' AND d.deleted=0) members,
             (SELECT COUNT(*) FROM docs d WHERE d.family_id=f.id AND d.col='expenses' AND d.deleted=0) expenses,
             (SELECT COALESCE(SUM(json_extract(d.json,'$.amount')),0) FROM docs d WHERE d.family_id=f.id AND d.col='expenses' AND d.deleted=0) total
             FROM families f ORDER BY f.created_at DESC`).all();
           return json({ families: results });
         }
-        if (path === '/admin/family') { const id = url.searchParams.get('id'); const f = await env.DB.prepare('SELECT id,name,owner_id,created_at FROM families WHERE id=?').bind(id).first();
+        if (path === '/admin/family') { const id = url.searchParams.get('id'); const f = await env.DB.prepare('SELECT id,name,owner_id,created_at,active FROM families WHERE id=?').bind(id).first();
           if (!f) return fail('Not found', 404); return json({ family: f, docs: (await allDocs(env, id, 0)).filter(x => !x.del) }); }
       }
       return fail('Not found', 404);
@@ -91,6 +93,7 @@ export async function onRequest({ request, env, params }) {
     }
     if (path === '/sync') {
       const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
+      if (!f.active) return inactive();
       const rejected = [];
       for (const ch of (Array.isArray(b.changes) ? b.changes : []).slice(0, 200)) {
         if (!COLS.includes(ch.c)) continue; const d = cleanDoc(ch.c, ch.d); if (!d) { rejected.push({ c: ch.c, id: ch.d?.id, why: 'invalid' }); continue; }
@@ -114,17 +117,20 @@ export async function onRequest({ request, env, params }) {
       const p = await env.DB.prepare('SELECT * FROM phones WHERE mobile=?').bind(b.mobile).first();
       if (!p) return fail('No family found for this number. Ask the owner to add you first.', 404);
       const f = await env.DB.prepare('SELECT * FROM families WHERE id=?').bind(p.family_id).first();
+      if (!f.active) return inactive();
       return json({ family: { id: f.id, name: f.name, ownerId: f.owner_id, createdAt: f.created_at }, memberId: p.member_id, key: f.fkey });
     }
     if (path === '/invite/create') {
       const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
+      if (!f.active) return inactive();
       if (b.memberId !== f.owner_id) return fail('Only the owner can invite', 403);
       const token = hex(16); await env.DB.prepare('INSERT INTO invites(token,family_id,created_at,expires_at) VALUES(?,?,?,?)').bind(token, f.id, Date.now(), Date.now() + 7 * 864e5).run();
       return json({ token });
     }
     if (path === '/invite/join') {
-      const i = await env.DB.prepare('SELECT i.*,f.name FROM invites i JOIN families f ON f.id=i.family_id WHERE token=?').bind(String(b.token || '')).first();
+      const i = await env.DB.prepare('SELECT i.*,f.name,f.active FROM invites i JOIN families f ON f.id=i.family_id WHERE token=?').bind(String(b.token || '')).first();
       if (!i || i.revoked || i.expires_at < Date.now()) return fail('This invite link is no longer valid', 404);
+      if (!i.active) return inactive();
       if (!validName(b.firstName || '') || !validName(b.lastName || '')) return fail('Enter your first and last name (letters only)');
       if (!validMobile(b.mobile)) return fail('Enter a valid 10-digit mobile number');
       if (await env.DB.prepare('SELECT 1 FROM phones WHERE mobile=?').bind(b.mobile).first()) return fail('This mobile number is already added', 409);
@@ -145,6 +151,7 @@ export async function onRequest({ request, env, params }) {
           await env.DB.prepare('INSERT INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(b.doc.mobile, b.familyId, b.doc.id).run();
         }
         await putDoc(env, b.familyId, b.col, b.doc, false); return json({ ok: true }); }
+      if (path === '/admin/setactive') { if (typeof b.familyId !== 'string') return fail('Bad request'); await env.DB.prepare('UPDATE families SET active=? WHERE id=?').bind(b.active ? 1 : 0, b.familyId).run(); return json({ ok: true }); }
       if (path === '/admin/delete') {
         if (b.col && b.id) { const r = await env.DB.prepare('SELECT json FROM docs WHERE family_id=? AND col=? AND id=?').bind(b.familyId, b.col, b.id).first(); if (!r) return fail('Not found', 404);
           if (b.col === 'members') await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(b.id, b.familyId).run();
