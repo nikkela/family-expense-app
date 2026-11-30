@@ -147,3 +147,9 @@ a{text-decoration:none;color:inherit}a.link,.link{color:var(--blue)}
 .navbar.scrolled{background:var(--bar-bg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
 .large-title{margin-top:-12px;line-height:1.12;overflow-wrap:anywhere}
 .navbar:not(.scrolled){background:transparent}
+
+/* logo before the family name */
+.brand-row{display:flex;align-items:center;gap:12px}
+.brand-row>span{min-width:0}
+.brand-logo{width:44px;height:44px;border-radius:11px;flex:none;box-shadow:0 4px 12px rgba(10,132,255,.3)}
+.brand-row.sm{gap:7px}.brand-row.sm .brand-logo{width:22px;height:22px;border-radius:6px;box-shadow:none}

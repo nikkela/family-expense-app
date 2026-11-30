@@ -23,7 +23,10 @@ const App={
     if(!$('#view'))return;const r=App.route(),base=r.split('/')[0];const y=scrollY;
     Rep.killCharts();
     $$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.t===base));
-    const title=TITLES[r]||'Home';const big=r==='home'?Brand.name():title;$('#lt').textContent=big;$('#lt').style.fontSize=big.length>18?'28px':'';$('#nt').textContent=r==='home'?DB.fam().name:title;
+    const title=TITLES[r]||'Home';const big=r==='home'?Brand.name():title;const logo=c=>`<img class="${c}" src="icons/icon-192.png" alt="">`;
+    if(r==='home'){$('#lt').innerHTML=`<span class="brand-row">${logo('brand-logo')}<span>${esc(big)}</span></span>`;$('#nt').innerHTML=`<span class="brand-row sm">${logo('brand-logo')}<span>${esc(DB.fam().name)}</span></span>`}
+    else{$('#lt').textContent=big;$('#nt').textContent=title}
+    $('#lt').style.fontSize=big.length>18?'28px':'';
     $('#na').innerHTML=r==='expenses'?'':r.includes('/')?`<button id="back" style="font-size:17px">‹ Settings</button>`:'';
     const nb=$('#na');if(r.includes('/')){nb.style.left='8px';nb.style.right='auto'}else{nb.style.left='';nb.style.right=''}
     $('#fab').style.display=(r==='home'||r==='expenses')?'grid':'none';
