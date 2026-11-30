@@ -119,6 +119,17 @@ export async function onRequest({ request, env, params }) {
       for (const ch of (Array.isArray(b.changes) ? b.changes : []).slice(0, 200)) {
         if (!COLS.includes(ch.c)) continue; const d = cleanDoc(ch.c, ch.d); if (!d) { rejected.push({ c: ch.c, id: ch.d?.id, why: 'invalid' }); continue; }
         d.familyId = f.id;
+        if (ch.c === 'expenses' || ch.c === 'settlements') {
+          // An entry belongs to the person who added it. Nobody else may edit or delete it.
+          const who = typeof b.memberId === 'string' ? b.memberId : null;
+          const cur = await env.DB.prepare('SELECT json,deleted FROM docs WHERE family_id=? AND col=? AND id=?').bind(f.id, ch.c, d.id).first();
+          if (cur && !cur.deleted) {
+            const old = JSON.parse(cur.json), ownerId = ch.c === 'expenses' ? old.paidBy : (old.createdBy || old.from);
+            if (!who || ownerId !== who) { rejected.push({ c: ch.c, id: d.id, why: 'not_yours', current: old }); continue; }
+          } else if (cur && cur.deleted) { continue; } // already deleted: ignore stale re-sends
+          else if (ch.del) { continue; }                  // deleting something that does not exist
+          else if (ch.c === 'expenses' && who && d.paidBy !== who) { rejected.push({ c: ch.c, id: d.id, why: 'not_yours', current: null }); continue; } // cannot add an expense "paid by" someone else
+        }
         if (ch.c === 'members') {
           if (ch.del) { if (d.role === 'owner' || d.id === f.owner_id) { rejected.push({ c: 'members', id: d.id, why: 'owner' }); continue; } await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(d.id, f.id).run(); }
           else { const p = await env.DB.prepare('SELECT * FROM phones WHERE mobile=?').bind(d.mobile).first();

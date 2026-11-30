@@ -36,7 +36,7 @@ const Split={
   bind(){const pay=Split.simplify();
     $$('.settle').forEach(b=>b.onclick=()=>Split.settleSheet(pay[b.dataset.i]));
     $$('.wa').forEach(b=>b.onclick=()=>Split.remind(pay[b.dataset.i]));
-    $$('.hs').forEach(b=>b.onclick=async()=>{if(await confirmDlg({title:'Delete this settlement?',msg:'Balances will be recalculated.',ok:'Delete',danger:true})){DB.remove('settlements',b.dataset.id);toast('Settlement deleted')}});},
+    $$('.hs').forEach(b=>b.onclick=async()=>{const st=DB.byId('settlements',b.dataset.id);if(!st||(st.createdBy||st.from)!==DB.me()?.id)return toast('Only the person who recorded this payment can delete it');if(await confirmDlg({title:'Delete this settlement?',msg:'Balances will be recalculated.',ok:'Delete',danger:true})){DB.remove('settlements',b.dataset.id);toast('Settlement deleted')}});},
   remind(p){const f=DB.byId('members',p.from),t=DB.byId('members',p.to);
     const text=`Hi ${f.firstName}, as per our family expenses you owe ${inr(p.amount)} to ${t.firstName}. – Family Expense App`;
     window.open(`https://wa.me/91${f.mobile}?text=${encodeURIComponent(text)}`,'_blank','noopener')},
@@ -46,5 +46,5 @@ const Split={
       <div class="chips" id="sm">${['UPI','Cash','Card','Bank'].map(m=>`<button class="chip ${m===mode?'on':''}" data-m="${m}">${m}</button>`).join('')}</div>`,
       onMount(sh){$$('#sm .chip',sh.el).forEach(c=>c.onclick=()=>{mode=c.dataset.m;$$('#sm .chip',sh.el).forEach(x=>x.classList.toggle('on',x===c))})},
       onRight(sh){const a=round2(parseFloat($('#sa',sh.el).value));if(!(a>0))return toast('Enter a valid amount');
-        DB.add('settlements',{from:p.from,to:p.to,amount:a,mode,date:$('#sd',sh.el).value||todayStr()});sh.close();toast('Settled '+inr(a))}})}
+        DB.add('settlements',{from:p.from,to:p.to,amount:a,mode,date:$('#sd',sh.el).value||todayStr(),createdBy:DB.me()?.id});sh.close();toast('Settled '+inr(a))}})}
 };

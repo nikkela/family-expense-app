@@ -24,9 +24,12 @@ const Sync={
   async kick(){
     const sy=DB.state.sync;if(!sy||Sync.busy||DB.state.removed||!navigator.onLine)return;Sync.busy=true;
     try{const batch=(DB.state.outbox||[]).slice(0,200);
-      const r=await Sync.api('sync',{familyId:sy.familyId,key:sy.key,since:sy.rev,changes:batch});
+      const r=await Sync.api('sync',{familyId:sy.familyId,key:sy.key,since:sy.rev,changes:batch,memberId:DB.me()?.id});
       const sent=new Set(batch);DB.state.outbox=(DB.state.outbox||[]).filter(x=>!sent.has(x));sy.rev=r.rev;
-      let bad=false;(r.rejected||[]).forEach(x=>{if(x.why==='mobile'){bad=true;const ms=DB.state.members,i=ms.findIndex(m=>m.id===x.id);
+      let bad=false;(r.rejected||[]).forEach(x=>{if(x.why==='not_yours'){bad=true;const arr=DB.state[x.c]||[],i=arr.findIndex(m=>m.id===x.id);
+        if(x.current){if(i>=0)arr[i]=x.current;else arr.push(x.current)}else if(i>=0)arr.splice(i,1);
+        toast('Only the person who added an entry can change it',null,null,5000)}
+        else if(x.why==='mobile'){bad=true;const ms=DB.state.members,i=ms.findIndex(m=>m.id===x.id);
         if(x.current){if(i>=0)ms[i]=x.current;else ms.push(x.current)}else if(i>=0)ms.splice(i,1);
         toast('That mobile number is already registered, so the change was not saved',null,null,5000)}});
       const wasLocked=DB.state.inactive;DB.state.inactive=false;DB.persist();if(!DB.applyRemoteBatch(r.docs))DB.persist();if(wasLocked)App.start();else if(bad)App.render(true);

@@ -61,7 +61,10 @@ DB.onChange(()=>{if($('#view'))App.render(true)});
 document.addEventListener('DOMContentLoaded',()=>{boot().finally(()=>{window.hideSplash&&window.hideSplash()})});
 async function boot(){
   App.theme();Brand.apply();Install.init();
-  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker'in navigator){const had=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||window.__upd)return;window.__upd=1;
+      const go=()=>{if(document.querySelector('.sheet.show,.dialog.show,input:focus,textarea:focus'))return setTimeout(go,4000);location.reload()};go()});
+    navigator.serviceWorker.register('sw.js').catch(()=>{})}
   Sync.init();
   { const t=new URLSearchParams(location.search).get('t');
     if(t&&!DB.fam()){try{await Sync.loginToken(t)}catch(e){/* invalid or expired code: fall back to the join form */}} }
