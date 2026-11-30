@@ -20,9 +20,14 @@ const Members={
         const prev=()=>{const v=cap($('#fm').value);$('#bn').textContent=v?(/expenses$/i.test(v)?v:v+' Expenses'):'Family Expenses'};
         let famEdited=false;$('#fm').oninput=()=>{famEdited=true;prev()};
         $('#ln').oninput=e=>{if(!famEdited)$('#fm').value=e.target.value.trim()?cap(e.target.value)+' Family':'';prev()};
-        $('#go').onclick=()=>{const f=cap($('#fn').value),l=cap($('#ln').value),mb=$('#mb').value.replace(/\D/g,''),fam=cap($('#fm').value)||(l+' Family');
+        $('#go').onclick=async()=>{const f=cap($('#fn').value),l=cap($('#ln').value),mb=$('#mb').value.replace(/\D/g,''),fam=cap($('#fm').value)||(l+' Family');
           const err=!Members.validName(f)?'Enter a valid first name (letters only).':!Members.validName(l)?'Enter a valid last name (letters only).':!Members.validMobile(mb)?'Enter a valid 10-digit mobile number.':'';
           if(err){$('#werr').textContent=err;return}
+          $('#go').disabled=true;$('#werr').textContent='';
+          try{const r=await Sync.api('phone/check',{mobile:mb});
+            if(r.taken){$('#go').disabled=false;$('#werr').innerHTML='This mobile number is already registered. If it is yours, use “Join family” to sign in. <a href="#" id="tojoin" class="link">Join family</a>';
+              $('#tojoin').onclick=e=>{e.preventDefault();draw('join');$('#jm').value=mb};return}}
+          catch(e){$('#go').disabled=false;$('#werr').textContent='Could not reach the server. Check your internet and try again.';return}
           DB.createFamily(f,l,mb,fam);finish()};
       }else{$('#wform').innerHTML=`<p class="footnote">Enter the mobile number the family owner added for you.</p><div class="list"><div class="field"><label>Mobile</label><input id="jm" inputmode="numeric" maxlength="10" placeholder="10-digit number"></div></div>
       <p class="footnote" id="werr" style="color:var(--red)"></p><button class="btn" id="go">Join</button>`;
@@ -43,10 +48,11 @@ const Members={
     const s=openSheet({title:isNew?'Add Member':'Edit Member',right:'Save',body:`<div class="list"><div class="field"><label>First name</label><input id="mf" value="${esc(m?.firstName||'')}" autocapitalize="words"></div>
       <div class="field"><label>Last name</label><input id="ml" value="${esc(m?.lastName||'')}" autocapitalize="words"></div>
       <div class="field"><label>Mobile</label><input id="mm" inputmode="numeric" maxlength="10" value="${esc(m?.mobile||'')}"></div></div><p class="footnote" id="merr" style="color:var(--red)"></p>`,
-      onRight(sh){const f=cap($('#mf',sh.el).value),l=cap($('#ml',sh.el).value),mb=$('#mm',sh.el).value.replace(/\D/g,'');
+      async onRight(sh){const f=cap($('#mf',sh.el).value),l=cap($('#ml',sh.el).value),mb=$('#mm',sh.el).value.replace(/\D/g,'');
         const err=!Members.validName(f)?'Enter a valid first name.':!Members.validName(l)?'Enter a valid last name.':!Members.validMobile(mb)?'Enter a valid 10-digit mobile number.':
           DB.list('members').some(x=>x.mobile===mb&&x.id!==m?.id)?'This mobile number is already added.':'';
         if(err){$('#merr',sh.el).textContent=err;return}
+        if(mb!==m?.mobile){try{const r=await Sync.api('phone/check',{mobile:mb,exceptMemberId:m?.id});if(r.taken){$('#merr',sh.el).textContent='This mobile number is already registered with another member or family.';return}}catch(e){/* offline: the server re-checks when it syncs */}}
         if(isNew)DB.add('members',{firstName:f,lastName:l,mobile:mb,role:'member'});else DB.update('members',m.id,{firstName:f,lastName:l,mobile:mb});
         sh.close();toast(isNew?'Member added':'Member updated')}});
   },
