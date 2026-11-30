@@ -34,7 +34,21 @@ function cleanDoc(col, d) {
   if (col === 'expenses' && !(typeof d.amount === 'number' && d.amount > 0 && d.amount < 1e9)) return null;
   // no future dates (a day and a half of slack covers every time zone)
   if (col === 'expenses' && !(typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.date <= new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10))) return null;
-  if (col === 'members' && (!validMobile(d.mobile) || !validName(d.firstName || '') )) return null;
+  if (col === 'expenses') {
+    if (!['UPI', 'Cash', 'Card', 'Bank'].includes(d.paymentMode)) return null;
+    if (!['none', 'equal', 'amount', 'percent'].includes(d.splitType || 'none')) return null;
+    if (typeof d.paidBy !== 'string' || typeof d.categoryId !== 'string') return null;
+    if (d.note !== undefined && (typeof d.note !== 'string' || d.note.length > 300)) return null;
+    if (d.splits !== undefined && (!Array.isArray(d.splits) || d.splits.length > 60 || d.splits.some(x => !x || typeof x.memberId !== 'string' || typeof x.share !== 'number' || !(x.share >= 0) || x.share > 1e9))) return null;
+  }
+  if (col === 'settlements') {
+    if (!(typeof d.amount === 'number' && d.amount > 0 && d.amount < 1e9)) return null;
+    if (typeof d.from !== 'string' || typeof d.to !== 'string' || d.from === d.to || typeof d.createdBy !== 'string') return null;
+    if (d.status !== undefined && !['pending', 'approved', 'rejected'].includes(d.status)) return null;
+    if (!['UPI', 'Cash', 'Card', 'Bank'].includes(d.mode) || !(typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date))) return null;
+  }
+  if (col === 'categories' && !(typeof d.name === 'string' && d.name.trim().length > 0 && d.name.length <= 40 && (d.color === undefined || /^#[0-9a-fA-F]{6}$/.test(d.color)))) return null;
+  if (col === 'members' && (!validMobile(d.mobile) || !validName(d.firstName || '') || !validName(d.lastName || '') || !['owner', 'member'].includes(d.role))) return null;
   return d;
 }
 
@@ -112,7 +126,7 @@ export async function onRequest({ request, env, params }) {
     }
     if (path === '/family/create') {
       const f = b.family, o = b.owner;
-      if (!f || typeof f.id !== 'string' || !validName(f.name?.replace(/\d/g, 'a') || '') || !o || typeof o.id !== 'string' || !validMobile(o.mobile)) return fail('Invalid details');
+      if (!f || typeof f.id !== 'string' || !/^[\p{L}\p{N} .'&-]{1,40}$/u.test(String(f.name || '')) || !o || typeof o.id !== 'string' || !validMobile(o.mobile)) return fail('Invalid details');
       if (await env.DB.prepare('SELECT 1 FROM families WHERE id=?').bind(f.id).first()) return fail('Family exists', 409);
       if (await env.DB.prepare('SELECT 1 FROM phones WHERE mobile=?').bind(o.mobile).first()) return fail('This mobile number is already registered. Use “Join family” instead.', 409);
       const key = hex(24);
@@ -175,7 +189,7 @@ export async function onRequest({ request, env, params }) {
             if (ch.del) { if (!isOwner) { mno(old); continue; } }    // removing a member: owner only
             else if (!(isOwner || who === d.id) || d.role !== old.role) { mno(old); continue; } // editing: the owner, or the member themselves; the role never changes
           }
-          if (ch.del) { if (d.role === 'owner' || d.id === f.owner_id) { rejected.push({ c: 'members', id: d.id, why: 'owner' }); continue; } await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(d.id, f.id).run(); }
+          if (ch.del) { if (d.role === 'owner' || d.id === f.owner_id) { rejected.push({ c: 'members', id: d.id, why: 'owner', current: mcur && !mcur.deleted ? JSON.parse(mcur.json) : null }); continue; } await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(d.id, f.id).run(); }
           else { const p = await env.DB.prepare('SELECT * FROM phones WHERE mobile=?').bind(d.mobile).first();
             if (p && (p.family_id !== f.id || p.member_id !== d.id)) {
               const cur = await env.DB.prepare("SELECT json,deleted FROM docs WHERE family_id=? AND col='members' AND id=?").bind(f.id, d.id).first();
@@ -249,6 +263,8 @@ export async function onRequest({ request, env, params }) {
     if (path.startsWith('/admin/')) {
       if (!await adminOk(env, request)) return fail('Unauthorized', 401);
       if (path === '/admin/save') { if (!COLS.includes(b.col) || !b.doc?.id || !b.familyId) return fail('Bad request'); b.doc.familyId = b.familyId; b.doc.updatedAt = Date.now();
+        if (b.col === 'members') { const fo = await env.DB.prepare('SELECT owner_id FROM families WHERE id=?').bind(b.familyId).first();
+          if (fo && ((b.doc.id === fo.owner_id && b.doc.role !== 'owner') || (b.doc.id !== fo.owner_id && b.doc.role === 'owner'))) return fail('A family has exactly one owner and the owner cannot be changed here.', 400); }
         if (b.col === 'members') {
           if (!validMobile(b.doc.mobile)) return fail('Invalid mobile number');
           const p = await env.DB.prepare('SELECT * FROM phones WHERE mobile=?').bind(b.doc.mobile).first();
@@ -260,6 +276,7 @@ export async function onRequest({ request, env, params }) {
       if (path === '/admin/setactive') { if (typeof b.familyId !== 'string') return fail('Bad request'); await env.DB.prepare('UPDATE families SET active=? WHERE id=?').bind(b.active ? 1 : 0, b.familyId).run(); return json({ ok: true }); }
       if (path === '/admin/delete') {
         if (b.col && b.id) { const r = await env.DB.prepare('SELECT json FROM docs WHERE family_id=? AND col=? AND id=?').bind(b.familyId, b.col, b.id).first(); if (!r) return fail('Not found', 404);
+          if (b.col === 'members') { const fo = await env.DB.prepare('SELECT owner_id FROM families WHERE id=?').bind(b.familyId).first(); if ((fo && fo.owner_id === b.id) || JSON.parse(r.json).role === 'owner') return fail('The owner cannot be deleted. Delete the whole family instead.', 400); }
           if (b.col === 'members') await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(b.id, b.familyId).run();
           await putDoc(env, b.familyId, b.col, JSON.parse(r.json), true); return json({ ok: true }); }
         await env.DB.batch([env.DB.prepare('DELETE FROM docs WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM phones WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM invites WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM login_tokens WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM families WHERE id=?').bind(b.familyId)]);

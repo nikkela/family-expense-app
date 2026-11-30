@@ -13,7 +13,7 @@ const Cats={
     $$('.swipe .row').forEach(r=>r.onclick=()=>{if(r._swiped)return;go(r.dataset.id)});
     attachSwipe($('#view'),go,id=>Cats.del(DB.byId('categories',id)));
   },
-  nameSheet(c){openSheet({title:c?'Rename Category':'New Category',right:'Save',body:`<div class="list"><div class="field"><label>Name</label><input id="cn" value="${esc(c?.name||'')}" autocapitalize="words"></div></div>`,
+  nameSheet(c){openSheet({title:c?'Rename Category':'New Category',right:'Save',body:`<div class="list"><div class="field"><label>Name</label><input id="cn" value="${esc(c?.name||'')}" maxlength="40" autocapitalize="words"></div></div>`,
     onMount(sh){setTimeout(()=>$('#cn',sh.el).focus(),350)},
     onRight(sh){const n=cap($('#cn',sh.el).value);if(!n)return toast('Enter a name');const d=Cats.byName(n);if(d&&d.id!==c?.id)return toast('Category already exists');
       if(c)DB.update('categories',c.id,{name:n});else Cats.ensure(n);sh.close()}})},
@@ -103,9 +103,9 @@ const Exp={
       const suggestions=Cats.all().filter(c=>!st.cat||c.name.toLowerCase().includes(st.cat.toLowerCase())).slice(0,12);
       const exact=Cats.byName(st.cat);
       R.querySelector('#ef').innerHTML=`<div class="amount-in"><span>₹</span><input id="ea" inputmode="decimal" placeholder="0" value="${esc(st.amount)}" aria-label="Amount"></div>
-      <div class="list"><div class="field"><label>Category</label><input id="ec" value="${esc(st.cat)}" placeholder="Type or pick" autocapitalize="words" autocomplete="off"></div></div>
+      <div class="list"><div class="field"><label>Category</label><input id="ec" value="${esc(st.cat)}" maxlength="40" placeholder="Type or pick" autocapitalize="words" autocomplete="off"></div></div>
       <div class="chips" id="cs" style="padding:8px 0">${suggestions.map(c=>`<button class="chip ${exact?.id===c.id?'on':''}" data-n="${esc(c.name)}">${esc(c.name)}</button>`).join('')}${st.cat.trim()&&!exact?`<button class="chip" style="color:var(--blue)" data-n="${esc(cap(st.cat))}">+ Add “${esc(cap(st.cat))}”</button>`:''}</div>
-      <div class="list"><div class="field"><label>Date</label><input id="ed" type="date" value="${st.date}" max="${todayStr()}"></div><div class="field"><label>Note</label><input id="en" placeholder="Optional" value="${esc(st.note)}"></div>
+      <div class="list"><div class="field"><label>Date</label><input id="ed" type="date" value="${st.date}" max="${todayStr()}"></div><div class="field"><label>Note</label><input id="en" placeholder="Optional" maxlength="200" value="${esc(st.note)}"></div>
       <div class="field" aria-readonly="true"><label>Paid by</label><span id="ep" style="flex:1;display:flex;justify-content:flex-end;align-items:center;gap:8px;min-height:44px">${avatar(DB.byId('members',st.paidBy),'s')}<span>${esc(fullName(DB.byId('members',st.paidBy)))}</span></span></div></div>
       <div class="chips" id="em" style="padding:8px 0">${['UPI','Cash','Card','Bank'].map(m=>`<button class="chip ${st.mode===m?'on':''}" data-m="${m}">${m}</button>`).join('')}</div>
       ${members.length>1?`<div class="list"><button class="row tap" id="es"><span class="grow">Split this expense</span><span class="switch ${st.split?'on':''}"></span></button></div>`:''}

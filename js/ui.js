@@ -73,9 +73,9 @@ const empty=(ic,title,text,btn)=>`<div class="empty"><div class="ic">${ic}</div>
 function download(name,content,type='application/octet-stream'){const b=content instanceof Blob?content:new Blob([content],{type});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.append(s)})}
 function attachSwipe(container,onEdit,onDelete){
-  $$('.swipe',container).forEach(sw=>{const row=$('.row',sw);let x0=null,dx=0;const W=144;
+  $$('.swipe',container).forEach(sw=>{const row=$('.row',sw),eb=$('.e',sw),db=$('.d',sw);let x0=null,dx=0;const W=((eb?72:0)+(db?72:0))||72;
     row.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;dx=0;row.style.transition='none'},{passive:true});
     row.addEventListener('touchmove',e=>{if(x0==null)return;dx=Math.min(0,Math.max(-W,e.touches[0].clientX-x0+(sw.dataset.open?-W:0)));row.style.transform=`translateX(${dx}px)`},{passive:true});
     row.addEventListener('touchend',()=>{if(x0==null)return;row.style.transition='';const open=dx<-W/2;sw.dataset.open=open?'1':'';if(!open)delete sw.dataset.open;row.style.transform=open?`translateX(${-W}px)`:'';x0=null;if(Math.abs(dx)>6)row._swiped=true;setTimeout(()=>row._swiped=false,50)});
-    $('.e',sw).onclick=()=>onEdit(sw.dataset.id);$('.d',sw).onclick=()=>onDelete(sw.dataset.id);});
+    if(eb)eb.onclick=()=>onEdit(sw.dataset.id);if(db)db.onclick=()=>onDelete(sw.dataset.id);});
 }

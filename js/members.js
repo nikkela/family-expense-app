@@ -1,6 +1,6 @@
 /* Owner setup, join, members CRUD */
 const Members={
-  validName:s=>/^[\p{L}][\p{L} .'-]*$/u.test(s.trim()),
+  validName:s=>/^[\p{L}][\p{L} .'-]{0,39}$/u.test(s.trim()),
   validMobile:s=>/^[6-9]\d{9}$/.test(s),
   welcome(done,host){
     const joinOnly=/[?&]join=1/.test(location.search),root=host||$('#app'),finish=done||(()=>{location.hash='#home';App.start();Install.maybeShow()});
@@ -9,10 +9,10 @@ const Members={
     <div id="wform"></div></div>`;
     const draw=m=>{
       $$('#wseg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
-      if(m==='new'){$('#wform').innerHTML=`<div class="list"><div class="field"><label>First name</label><input id="fn" autocomplete="given-name" placeholder="Ramesh" autocapitalize="words"></div>
-      <div class="field"><label>Last name</label><input id="ln" autocomplete="family-name" placeholder="Patel" autocapitalize="words"></div>
+      if(m==='new'){$('#wform').innerHTML=`<div class="list"><div class="field"><label>First name</label><input id="fn" maxlength="40" autocomplete="given-name" placeholder="Ramesh" autocapitalize="words"></div>
+      <div class="field"><label>Last name</label><input id="ln" maxlength="40" autocomplete="family-name" placeholder="Patel" autocapitalize="words"></div>
       <div class="field"><label>Mobile</label><input id="mb" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10-digit number"></div>
-      <div class="field"><label>Family name</label><input id="fm" placeholder="Patel Family"></div></div>
+      <div class="field"><label>Family name</label><input id="fm" maxlength="40" placeholder="Patel Family"></div></div>
       <p class="footnote">Your family app: <b id="bn">Family Expenses</b></p>
       <p class="footnote" id="werr" style="color:var(--red)"></p><button class="btn" id="go">Get started</button>
       <p class="footnote" style="text-align:center;margin-top:18px">Already registered? <a href="#" id="tosign" class="link">Sign in</a></p>`;
@@ -22,7 +22,8 @@ const Members={
         $('#ln').oninput=e=>{if(!famEdited)$('#fm').value=e.target.value.trim()?cap(e.target.value)+' Family':'';prev()};
         $('#go').onclick=async()=>{const f=cap($('#fn').value),l=cap($('#ln').value),mb=$('#mb').value.replace(/\D/g,''),fam=cap($('#fm').value)||(l+' Family');
           const err=!Members.validName(f)?'Enter a valid first name (letters only).':!Members.validName(l)?'Enter a valid last name (letters only).':!Members.validMobile(mb)?'Enter a valid 10-digit mobile number.':'';
-          if(err){$('#werr').textContent=err;return}
+          const famErr=/^[\p{L}\p{N} .'&-]{1,40}$/u.test(fam)?'':'Family name can use letters, numbers and . \' & - (up to 40 characters).';
+          if(err||famErr){$('#werr').textContent=err||famErr;return}
           $('#go').disabled=true;$('#werr').textContent='';
           try{const r=await Sync.api('phone/check',{mobile:mb});
             if(r.taken){$('#go').disabled=false;$('#werr').innerHTML='This mobile number is already registered. If it is yours, tap <a href="#" id="tojoin" class="link">Sign in</a>.';
@@ -47,8 +48,8 @@ const Members={
   form(m){
     const isNew=!m;
     if(isNew&&DB.me()?.role!=='owner'){toast('Only the family owner can add members');return}
-    const s=openSheet({title:isNew?'Add Member':'Edit Member',right:'Save',body:`<div class="list"><div class="field"><label>First name</label><input id="mf" value="${esc(m?.firstName||'')}" autocapitalize="words"></div>
-      <div class="field"><label>Last name</label><input id="ml" value="${esc(m?.lastName||'')}" autocapitalize="words"></div>
+    const s=openSheet({title:isNew?'Add Member':'Edit Member',right:'Save',body:`<div class="list"><div class="field"><label>First name</label><input id="mf" maxlength="40" value="${esc(m?.firstName||'')}" autocapitalize="words"></div>
+      <div class="field"><label>Last name</label><input id="ml" maxlength="40" value="${esc(m?.lastName||'')}" autocapitalize="words"></div>
       <div class="field"><label>Mobile</label><input id="mm" inputmode="numeric" maxlength="10" value="${esc(m?.mobile||'')}"></div></div><p class="footnote">${isNew?'':'The mobile number is used to sign in on a new phone. Changing it stops the old number from signing in.'}</p><p class="footnote" id="merr" style="color:var(--red)"></p>`,
       async onRight(sh){const f=cap($('#mf',sh.el).value),l=cap($('#ml',sh.el).value),mb=$('#mm',sh.el).value.replace(/\D/g,'');
         const err=!Members.validName(f)?'Enter a valid first name.':!Members.validName(l)?'Enter a valid last name.':!Members.validMobile(mb)?'Enter a valid 10-digit mobile number.':
@@ -77,7 +78,8 @@ const Members={
   },
   screen(){
     const ms=DB.list('members');const me=DB.me();
-    return`<div class="section"><div class="list">${ms.map(m=>`<div class="swipe" data-id="${m.id}"><div class="acts"><button class="e">Edit</button><button class="d">Delete</button></div><button class="row tap" data-id="${m.id}">${avatar(m)}<span class="grow"><span class="t">${esc(fullName(m))}${m.id===me?.id?' (you)':''}</span><span class="sub">${esc(m.mobile)} · ${m.role==='owner'?'Owner':'Member'}</span></span><span class="chev">›</span></button></div>`).join('')}</div>
+    return`<div class="section"><div class="list">${ms.map(m=>{const row=`<button class="row tap" data-id="${m.id}">${avatar(m)}<span class="grow"><span class="t">${esc(fullName(m))}${m.id===me?.id?' (you)':''}</span><span class="sub">${esc(m.mobile)} · ${m.role==='owner'?'Owner':'Member'}</span></span><span class="chev">›</span></button>`;const canDel=me?.role==='owner'&&m.role!=='owner',canEdit=me?.role==='owner'||m.id===me?.id;
+      return canEdit?`<div class="swipe" data-id="${m.id}"><div class="acts"><button class="e">Edit</button>${canDel?'<button class="d">Delete</button>':''}</div>${row}</div>`:`<div data-id="${m.id}">${row}</div>`}).join('')}</div>
       ${me?.role==='owner'?`<button class="btn" id="inv" style="margin-top:16px">Invite with a link</button><p class="footnote">Share the link on WhatsApp or any app. Family members only enter their name and mobile number.</p>`:''}${me?.role==='owner'?'<button class="btn sec" id="addm" style="margin-top:4px">Add Member Manually</button>':'<p class="footnote" style="text-align:center;margin-top:16px">Only the family owner can add or remove members.</p>'}</div>`;
   },
   bind(){
