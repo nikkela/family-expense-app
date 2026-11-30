@@ -84,6 +84,7 @@ const Rep={
     return`<table class="t"><tr><th>Month</th><th>Total</th><th>Top</th><th>Highest</th></tr>${rows}</table>`},
   async charts(){const[a,b]=Rep.range(),l=Rep.inRange(a,b);if(!l.length)return;
     if(typeof Chart==='undefined'){try{await loadScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js')}catch(e){$$('.chartbox').forEach(c=>c.innerHTML='<p class="mut" style="text-align:center;padding-top:80px">Charts need an internet connection the first time.</p>');return}}
+    if(typeof Chart==='undefined'){$$('.chartbox').forEach(c=>c.innerHTML='<p class="mut" style="text-align:center;padding-top:80px">Charts need an internet connection the first time.</p>');return}
     Rep.killCharts();const C=Rep.chartColors();Chart.defaults.font.family=getComputedStyle(document.body).fontFamily;Chart.defaults.color=C.label;
     const byC=Object.entries(Rep.group(l,e=>e.categoryId)).sort((x,y)=>y[1]-x[1]);
     const c1=$('#c1');if(c1)Rep.inst.push(new Chart(c1,{type:'doughnut',data:{labels:byC.map(([id])=>DB.byId('categories',id)?.name||'—'),datasets:[{data:byC.map(x=>x[1]),backgroundColor:byC.map(([id])=>DB.byId('categories',id)?.color||'#888'),borderColor:C.card,borderWidth:2}]},options:{maintainAspectRatio:false,cutout:'65%',plugins:{legend:{display:false}}}}));

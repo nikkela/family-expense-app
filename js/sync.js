@@ -5,7 +5,7 @@ const Sync={
   async api(path,body,ms=15000){
     const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
     try{const r=await fetch('/api/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:ac.signal});
-      const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Request failed'),{status:r.status,code:j.code});return j}
+      const j=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(new Error((j&&j.error)||'Request failed'),{status:r.status,code:j&&j.code});if(!j||typeof j!=='object')throw Object.assign(new Error('Bad reply'),{bad:true});return j}
     catch(e){if(e.name==='AbortError')throw Object.assign(new Error('Slow connection'),{timeout:true});throw e}
     finally{clearTimeout(t)}},
   init(){
@@ -35,6 +35,7 @@ const Sync={
     const full=force===true||!sy.synced||Sync.tick%8===0;
     try{const batch=(DB.state.outbox||[]).slice(0,200);
       const r=await Sync.api('sync',{familyId:sy.familyId,key:sy.key,since:full?0:sy.rev,changes:batch,memberId:DB.me()?.id});
+      if(typeof r.rev!=='number'||!Array.isArray(r.docs))throw Object.assign(new Error('Bad reply'),{bad:true});
       const sent=new Set(batch);DB.state.outbox=(DB.state.outbox||[]).filter(x=>!sent.has(x));sy.rev=r.rev;
       let bad=false;(r.rejected||[]).forEach(x=>{if(x.why==='not_yours'||x.why==='owner'){bad=true;const arr=DB.state[x.c]||[],i=arr.findIndex(m=>m.id===x.id);
         if(x.current){if(i>=0)arr[i]=x.current;else arr.push(x.current)}else if(i>=0)arr.splice(i,1);
