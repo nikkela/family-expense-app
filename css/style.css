@@ -158,3 +158,5 @@ a{text-decoration:none;color:inherit}a.link,.link{color:var(--blue)}
 .tapcard{display:block;width:100%;text-align:left;cursor:pointer;transition:transform .12s,opacity .12s}.tapcard:active{opacity:.85;transform:scale(.985)}
 button.stat{color:var(--label)}
 .tab{position:relative}.tab[data-badge]::after{content:attr(data-badge);position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;line-height:1}
+
+.stat.sel{outline:2px solid var(--blue);outline-offset:-2px}

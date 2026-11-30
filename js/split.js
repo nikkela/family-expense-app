@@ -5,6 +5,7 @@ const Split={
     const out=ids.map(id=>({memberId:id,paise:base}));
     if(rem){const t=out.find(o=>o.memberId===payer)||out[0];t.paise+=rem}
     return out.map(o=>({memberId:o.memberId,share:o.paise/100}))},
+  f:'all', // Split screen filter: all | send | get
   st:s=>s.status||'approved', // old records without a status count as approved
   balances(){const b={};DB.list('members').forEach(m=>b[m.id]=0);
     DB.list('expenses').forEach(e=>{if(!e.splitType||e.splitType==='none'||!e.splits?.length)return;
@@ -31,7 +32,12 @@ const Split={
     const me=DB.me(),b=Split.balances(),pay=Split.simplify(b),ms=DB.list('members'),mine=b[me?.id]||0;
     const col=mine>=0?'pos':'neg',nm=id=>DB.byId('members',id)?.firstName||'Someone';
     const pend=[...Split.pending()].sort((x,y)=>y.createdAt-x.createdAt);
-    const hist=[...DB.list('settlements')].filter(s=>Split.st(s)!=='pending').sort((a,b)=>b.createdAt-a.createdAt).slice(0,20);
+    const F=Split.f,meId=me?.id;
+    const toSend=pay.filter(p=>p.from===meId),toGet=pay.filter(p=>p.to===meId),sendT=round2(toSend.reduce((a,p)=>a+p.amount,0)),getT=round2(toGet.reduce((a,p)=>a+p.amount,0));
+    const payIdx=pay.map((p,i)=>({p,i})).filter(({p})=>F==='send'?p.from===meId:F==='get'?p.to===meId:true); // keep the original index for the buttons
+    const allHist=[...DB.list('settlements')].filter(s=>Split.st(s)!=='pending').sort((a,b)=>b.createdAt-a.createdAt);
+    const hist=allHist.filter(s=>F==='send'?s.from===meId:F==='get'?s.to===meId:true).slice(0,20);
+    const paidT=round2(allHist.filter(s=>Split.st(s)==='approved'&&s.from===meId).reduce((a,s)=>a+s.amount,0)),recvT=round2(allHist.filter(s=>Split.st(s)==='approved'&&s.to===meId).reduce((a,s)=>a+s.amount,0));
     const pendRow=s=>{const f=DB.byId('members',s.from),t=DB.byId('members',s.to),iApprove=Split.approver(s)===me?.id,iMade=s.createdBy===me?.id;
       const what=s.createdBy===s.from?`${esc(f?.firstName)} says they paid ${esc(t?.firstName)}`:`${esc(t?.firstName)} says they received it from ${esc(f?.firstName)}`;
       return`<div class="row" style="flex-wrap:wrap" data-pid="${s.id}">${avatar(f,'s')}<span class="grow"><span class="t">${esc(f?.firstName)} → ${esc(t?.firstName)}</span><span class="sub">${what} · ${esc(s.mode)} · ${fmtDate(s.date)}</span></span><span class="amt">${inr(s.amount)}</span>
@@ -44,18 +50,26 @@ const Split={
     ${pend.length?Split.H('Waiting for approval')+`<div class="list" id="pendlist">${pend.map(pendRow).join('')}</div><p class="footnote">A payment counts only after the other person approves it.</p>`:''}
     ${Split.H('Balances')}
     <div class="list">${ms.map(m=>{const v=b[m.id]||0;return`<div class="row">${avatar(m)}<span class="grow"><span class="t">${esc(fullName(m))}</span></span><span class="amt ${Math.abs(v)<0.01?'mut':v>0?'pos':'neg'}">${Math.abs(v)<0.01?'settled':(v>0?'gets ':'owes ')+inr(Math.abs(v))}</span></div>`}).join('')}</div>
-    ${Split.H('Suggested payments')}
-    ${pay.length?`<div class="list">${pay.map((p,i)=>{const f=DB.byId('members',p.from),t=DB.byId('members',p.to),involved=p.from===me?.id||p.to===me?.id,wait=Split.pendingFor(p);
-      return`<div class="row" style="flex-wrap:wrap">${avatar(f,'s')}<span class="grow"><span class="t">${esc(f?.firstName)} → ${esc(t?.firstName)}</span></span><span class="amt">${inr(p.amount)}</span>
+    ${Split.H('My payments')}
+    <div class="grid2"><button class="card pad stat tapcard ${F==='send'?'sel':''}" data-f="send"><div class="l">You send</div><div class="v ${sendT>0?'neg':''}">${inr(sendT)}</div><div class="l">${toSend.length?`to ${toSend.length} ${toSend.length===1?'person':'people'}`:'to nobody'}</div></button>
+      <button class="card pad stat tapcard ${F==='get'?'sel':''}" data-f="get"><div class="l">You get</div><div class="v ${getT>0?'pos':''}">${inr(getT)}</div><div class="l">${toGet.length?`from ${toGet.length} ${toGet.length===1?'person':'people'}`:'from nobody'}</div></button></div>
+    <div class="seg" id="sf" style="margin-top:12px">${[['all','Everyone'],['send','I send'],['get','I get']].map(([k,l])=>`<button data-k="${k}" class="${F===k?'on':''}">${l}</button>`).join('')}</div>
+    ${Split.H(F==='send'?'To whom I send':F==='get'?'From whom I get':'Suggested payments')}
+    ${payIdx.length?`<div class="list" id="paylist">${payIdx.map(({p,i})=>{const fm=DB.byId('members',p.from),t=DB.byId('members',p.to),involved=p.from===me?.id||p.to===me?.id,wait=Split.pendingFor(p);
+      return`<div class="row" style="flex-wrap:wrap">${avatar(fm,'s')}<span class="grow"><span class="t">${esc(fm?.firstName)} → ${esc(t?.firstName)}</span></span><span class="amt">${inr(p.amount)}</span>
       <span style="width:100%;display:flex;gap:8px;justify-content:flex-end;margin-top:4px;align-items:center">${
         wait?`<span class="mut" style="font-size:13px">Waiting for approval</span>`:
         (p.to===me?.id?`<button class="btn sm sec wa" data-i="${i}">Remind</button>`:'')+
-        (involved?`<button class="btn sm settle" data-i="${i}">${p.from===me?.id?'Mark paid':'Mark received'}</button>`:`<span class="mut" style="font-size:13px">Only ${esc(f?.firstName)} or ${esc(t?.firstName)} can settle this</span>`)}</span></div>`}).join('')}</div>`:
-      `<div class="card">${empty('✅','All settled up','Nobody owes anything right now.')}</div>`}
-    ${hist.length?Split.H('Settlement history')+`<div class="list">${hist.map(s=>{const f=DB.byId('members',s.from),t=DB.byId('members',s.to),rej=Split.st(s)==='rejected';
+        (involved?`<button class="btn sm settle" data-i="${i}">${p.from===me?.id?'Mark paid':'Mark received'}</button>`:`<span class="mut" style="font-size:13px">Only ${esc(fm?.firstName)} or ${esc(t?.firstName)} can settle this</span>`)}</span></div>`}).join('')}</div>
+      ${F!=='all'?`<p class="footnote" id="paytotal" style="text-align:right;font-weight:600;color:var(--label)">Total ${F==='send'?'to send':'to get'}: ${inr(F==='send'?sendT:getT)}</p>`:''}`:
+      `<div class="card">${F==='send'?empty('✅','Nothing to send','You do not owe anyone right now.'):F==='get'?empty('✅','Nothing to get','Nobody owes you right now.'):empty('✅','All settled up','Nobody owes anything right now.')}</div>`}
+    ${(paidT>0||recvT>0)?`<p class="footnote" id="histtotal" style="margin:16px 4px 0;font-weight:600;color:var(--label)">Paid so far: ${inr(paidT)} · Received so far: ${inr(recvT)}</p>`:''}
+    ${hist.length?Split.H(F==='send'?'Payments I made':F==='get'?'Payments I received':'Settlement history')+`<div class="list" id="histlist">${hist.map(s=>{const f=DB.byId('members',s.from),t=DB.byId('members',s.to),rej=Split.st(s)==='rejected';
       return`<button class="row tap hs" data-id="${s.id}"><span class="grow"><span class="t">${esc(f?.firstName)} paid ${esc(t?.firstName)}</span><span class="sub">${fmtDate(s.date)} · ${esc(s.mode)} · ${rej?`rejected by ${esc(nm(s.decidedBy))}`:`✓ approved${s.decidedBy?' by '+esc(nm(s.decidedBy)):''}`}</span></span><span class="amt ${rej?'mut':''}" style="${rej?'text-decoration:line-through':''}">${inr(s.amount)}</span></button>`}).join('')}</div>`:''}</div>`;
   },
   bind(){const pay=Split.simplify();
+    $$('#sf button').forEach(b=>b.onclick=()=>{Split.f=b.dataset.k;App.render(true)});
+    $$('[data-f]').forEach(b=>b.onclick=()=>{Split.f=Split.f===b.dataset.f?'all':b.dataset.f;App.render(true)}); // tap a total again to clear the filter
     $$('.settle').forEach(b=>b.onclick=()=>Split.settleSheet(pay[b.dataset.i]));
     $$('.wa').forEach(b=>b.onclick=()=>Split.remind(pay[b.dataset.i]));
     $$('.ap').forEach(b=>b.onclick=()=>Split.decide(b.dataset.id,'approved'));
