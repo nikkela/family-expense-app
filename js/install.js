@@ -43,8 +43,8 @@ const Landing={
     return`<ol class="steps"><li><span class="n">⋮</span><span>Tap the browser menu <b>⋮</b></span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Install</b>, then open <b>${esc(Brand.name())}</b></span></li></ol>`},
   show(banner){
     const ios=Install.isIOS();
-    $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>${esc(Brand.name())}</h1>${banner?`<p class="pos" style="font-weight:600;margin:0 0 8px">${esc(banner)}</p>`:''}<p class="mut l-sub">Track spending and split bills with your family.<br>Free · works offline</p>
-      <div class="l-box"><button class="btn" id="dl">Download App</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p></div></main>`;
+    $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>${esc(Brand.name())}</h1>${banner?`<p class="pos" style="font-weight:600;margin:0 0 8px">${esc(banner)}</p>`:''}<p class="mut l-sub">Track spending and split bills with your family.</p>
+      <div class="l-box"><button class="btn" id="dl">Download App</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p>${DB.fam()||Brand.override?'':'<p class="footnote" style="text-align:center"><a href="#" id="nm" class="link">Already have a family? Add your family name</a></p>'}</div></main>`;
     const msg=t=>$('#lmsg').textContent=t,steps=()=>{$('#lsteps').hidden=false;if(ios)$('#dl').style.display='none'};
     $('#dl').onclick=async()=>{
       if(Install.installed()&&!Install.deferred){if(DB.pref('installed',false)&&!Install.isStandalone()){msg(`Already installed — open “${Brand.name()}” from your home screen.`)}return}
@@ -55,6 +55,9 @@ const Landing={
     if(ios)steps();else setTimeout(()=>{if(!Install.deferred&&!Install.installed()&&$('#lsteps'))steps()},3500);
     if(Install.installed())msg(`Already installed — open “${Brand.name()}” from your home screen.`);
     addEventListener('appinstalled',()=>Landing.done());
+    const nm=$('#nm');if(nm)nm.onclick=e=>{e.preventDefault();openSheet({title:'Your family',right:'Continue',body:'<p class="footnote" style="margin:0 0 12px">Enter your mobile number so the app can be named after your family.</p><div class="list"><div class="field"><label>Mobile</label><input id="nmm" inputmode="numeric" maxlength="10" placeholder="10 digits"></div></div><p class="footnote" id="nme" style="color:var(--red)"></p>',
+      async onRight(sh){const m=$('#nmm',sh.el).value.replace(/\D/g,'');const er=$('#nme',sh.el);er.textContent='';if(!Members.validMobile(m)){er.textContent='Enter a valid 10-digit mobile number.';return}
+        try{const r=await Sync.api('family/name',{mobile:m});Brand.override=r.name;Brand.apply();sh.close();Landing.show()}catch(x){er.textContent=x.status?x.message:'Could not reach the server. Check your internet.'}}})};
   },
   done(){$('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>App installed 🎉</h1><p class="mut l-sub">Open <b>${esc(Brand.name())}</b> from your home screen to start.</p></main>`}
 ,

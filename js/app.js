@@ -41,15 +41,12 @@ const App={
   settings(){const me=DB.me(),ms=DB.list('members'),th=DB.pref('theme','system');
     return`<div class="section"><div class="list"><button class="row tap" onclick="location.hash='#settings/members'">${avatar(me,'')}<span class="grow"><span class="t">${esc(fullName(me))}</span><span class="sub">${esc(DB.fam().name)} · ${ms.length} member${ms.length>1?'s':''}</span></span><span class="chev">›</span></button></div>
     <h3>Family</h3><div class="list"><button class="row tap" onclick="location.hash='#settings/members'"><span class="grow">Members</span><span class="val">${ms.length}</span><span class="chev">›</span></button>
-      <button class="row tap" onclick="location.hash='#settings/categories'"><span class="grow">Categories</span><span class="val">${DB.list('categories').length}</span><span class="chev">›</span></button>
-      <button class="row tap" id="swu"><span class="grow">Switch user</span><span class="val">${esc(me.firstName)}</span><span class="chev">›</span></button></div>
+      <button class="row tap" onclick="location.hash='#settings/categories'"><span class="grow">Categories</span><span class="val">${DB.list('categories').length}</span><span class="chev">›</span></button></div>
     <h3>Appearance</h3><div class="card pad"><div class="seg" id="th">${[['system','System'],['light','Light'],['dark','Dark']].map(([k,l])=>`<button data-k="${k}" class="${th===k?'on':''}">${l}</button>`).join('')}</div></div>
     <h3>App</h3><div class="list">${Install.settingsRow()}</div>
     <p class="footnote">${Sync.enabled?'Synced — your family sees updates within seconds.':'Connecting… your data is saved on this device and will sync when online.'}</p>
     <p class="footnote" style="text-align:center;margin-top:24px">Family Expenses v1.0</p></div>`},
   bindSettings(){
-    $('#swu').onclick=()=>openSheet({title:'Who are you?',left:'Close',body:`<div class="list">${DB.list('members').map(m=>`<button class="row tap" data-id="${m.id}">${avatar(m)}<span class="grow">${esc(fullName(m))}</span>${m.id===DB.me().id?'<span class="pos">✓</span>':''}</button>`).join('')}</div>`,
-      onMount(sh){$$('.row',sh.el).forEach(r=>r.onclick=()=>{DB.setMe(r.dataset.id);sh.close();toast('Switched user')})}});
     $$('#th button').forEach(b=>b.onclick=()=>{DB.setPref('theme',b.dataset.k);App.theme()});
     Install.bindSettings();
   },

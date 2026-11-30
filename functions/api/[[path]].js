@@ -90,6 +90,13 @@ export async function onRequest({ request, env, params }) {
     const b = await request.json().catch(() => null);
     if (!b) return fail('Bad request');
 
+    if (path === '/family/name') {
+      if (!validMobile(b.mobile)) return fail('Enter a valid 10-digit mobile number');
+      const p = await env.DB.prepare('SELECT f.name,f.active FROM phones p JOIN families f ON f.id=p.family_id WHERE p.mobile=?').bind(b.mobile).first();
+      if (!p) return fail('No family found for this number.', 404);
+      if (!p.active) return inactive();
+      return json({ name: p.name });
+    }
     if (path === '/phone/check') {
       if (!validMobile(b.mobile)) return fail('Enter a valid 10-digit mobile number');
       const p = await env.DB.prepare('SELECT member_id FROM phones WHERE mobile=?').bind(b.mobile).first();
