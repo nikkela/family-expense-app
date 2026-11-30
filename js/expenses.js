@@ -83,7 +83,7 @@ const Exp={
     const members=DB.list('members'),me=DB.me();const edit=!!e;
     if(e&&!Exp.mine(e)){toast('Only the person who paid can edit this expense');return}
     const st={amount:e?.amount||'',cat:e?DB.byId('categories',e.categoryId)?.name||'':'',date:e?.date||todayStr(),note:e?.note||'',paidBy:e?.paidBy||me?.id||members[0]?.id,mode:e?.paymentMode||'UPI',
-      split:!!(e&&e.splitType&&e.splitType!=='none'),type:e&&e.splitType&&e.splitType!=='none'?e.splitType:'equal',sel:new Set(e?.splits?.map(s=>s.memberId)||members.map(m=>m.id)),vals:{}};
+      split:e?!!(e.splitType&&e.splitType!=='none'):members.length>1,type:e&&e.splitType&&e.splitType!=='none'?e.splitType:'equal',sel:new Set(e?.splits?.map(s=>s.memberId)||members.map(m=>m.id)),vals:{}};
     if(e?.splits)e.splits.forEach(s=>st.vals[s.memberId]=e.splitType==='percent'?round2(s.share/e.amount*100):s.share);
     const sh=openSheet({title:edit?'Edit Expense':'New Expense',right:'Save',body:'<div id="ef"></div>',onRight:save});
     const R=sh.body;
