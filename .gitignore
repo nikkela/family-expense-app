@@ -1,0 +1,3 @@
+# local testing only, never deploy these
+.wrangler/
+wrangler.toml
