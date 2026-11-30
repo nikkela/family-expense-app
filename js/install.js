@@ -41,7 +41,7 @@ const Landing={
     if(Install.isIOS())return`<ol class="steps"><li><span class="n">${I.share}</span><span>Tap the <b>Share</b> button in Safari</span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Add to Home Screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Add</b>, then open <b>${esc(Brand.name())}</b> from your Home Screen</span></li></ol>`;
     return`<ol class="steps"><li><span class="n">⋮</span><span>Tap the browser menu <b>⋮</b></span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Install</b>, then open <b>${esc(Brand.name())}</b></span></li></ol>`},
   show(banner){
-    if(!DB.fam()){Members.welcome(()=>location.reload());return}
+    if(!DB.fam()&&!banner){Members.welcome(()=>location.reload());return}
     const ios=Install.isIOS();
     $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>${esc(Brand.name())}</h1>${banner?`<p class="pos" style="font-weight:600;margin:0 0 8px">${esc(banner)}</p>`:''}<p class="mut l-sub">Track spending and split bills with your family.<br>Free · works offline</p>
       <div class="l-box"><button class="btn" id="dl">${ios?'How to install':'Download App'}</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p></div></main>`;
@@ -70,6 +70,7 @@ const Landing={
       $('#jgo').disabled=true;
       try{await Sync.api('invite/join',{token,firstName:f,lastName:l,mobile:m});await Sync.login(m);history.replaceState(null,'','/');Brand.apply();
         if(Install.isStandalone()){App.start();return}Landing.show(`You joined ${name}!`)}
-      catch(e){err.textContent=e.status?e.message:'Could not reach the server. Check your internet.';$('#jgo').disabled=false}}
+      catch(e){if(e.code==='same_family'){history.replaceState(null,'','/');Brand.override=name;Brand.apply();Landing.show(`You are already in ${name}. Install the app, then tap “Join family” and enter your number.`);return}
+        err.textContent=e.status?e.message:'Could not reach the server. Check your internet.';$('#jgo').disabled=false}}
   }
 };

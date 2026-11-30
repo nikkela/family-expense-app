@@ -1,11 +1,13 @@
 /* Reusable UI: icons, avatar, sheet, dialog, toast, helpers */
 /* Brand: the app is named after the family, e.g. "Patel Family Expenses" */
 const Brand={
-  name(){const f=typeof DB!=='undefined'&&DB.fam();return f?(/expenses$/i.test(f.name)?f.name:f.name+' Expenses'):'Family Expenses'},
+  override:null, // family name known from an invite link before this device has joined
+  fam(){const f=typeof DB!=='undefined'&&DB.fam();return f?f.name:Brand.override},
+  name(){const n=Brand.fam();return n?(/expenses$/i.test(n)?n:n+' Expenses'):'Family Expenses'},
   apply(){const n=Brand.name();document.title=n;
     const m=document.querySelector('meta[name=apple-mobile-web-app-title]');if(m)m.content=n;
-    const l=document.querySelector('link[rel=manifest]');const f=typeof DB!=='undefined'&&DB.fam();
-    if(l&&f){const h='/api/manifest?n='+encodeURIComponent(f.name);if(l.getAttribute('href')!==h)l.setAttribute('href',h)}}
+    const l=document.querySelector('link[rel=manifest]');const fn=Brand.fam();
+    if(l&&fn){const h='/api/manifest?n='+encodeURIComponent(fn);if(l.getAttribute('href')!==h)l.setAttribute('href',h)}}
 };
 const $=(q,r=document)=>r.querySelector(q), $$=(q,r=document)=>[...r.querySelectorAll(q)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

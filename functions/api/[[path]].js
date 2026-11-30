@@ -146,7 +146,10 @@ export async function onRequest({ request, env, params }) {
       if (!i.active) return inactive();
       if (!validName(b.firstName || '') || !validName(b.lastName || '')) return fail('Enter your first and last name (letters only)');
       if (!validMobile(b.mobile)) return fail('Enter a valid 10-digit mobile number');
-      if (await env.DB.prepare('SELECT 1 FROM phones WHERE mobile=?').bind(b.mobile).first()) return fail('This mobile number is already added', 409);
+      const ph = await env.DB.prepare('SELECT family_id FROM phones WHERE mobile=?').bind(b.mobile).first();
+      if (ph) return ph.family_id === i.family_id
+        ? json({ error: 'This number is already part of ' + i.name + '.', code: 'same_family', familyName: i.name }, 409)
+        : json({ error: 'This mobile number is already registered with another family.', code: 'other_family' }, 409);
       const m = { id: hex(8), familyId: i.family_id, firstName: cap(b.firstName), lastName: cap(b.lastName), mobile: b.mobile, role: 'member', createdAt: Date.now() };
       await env.DB.prepare('INSERT INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(m.mobile, m.familyId, m.id).run();
       await putDoc(env, i.family_id, 'members', m, false);
