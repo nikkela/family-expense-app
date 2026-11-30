@@ -63,6 +63,8 @@ async function boot(){
   App.theme();Brand.apply();Install.init();
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   Sync.init();
+  { const t=new URLSearchParams(location.search).get('t');
+    if(t&&!DB.fam()){try{await Sync.loginToken(t)}catch(e){/* invalid or expired code: fall back to the join form */}} }
   const inv=new URLSearchParams(location.search).get('invite');if(inv){Landing.invite(inv);return}
   if(Landing.needed()){Landing.show();return}
   App.start();Install.maybeShow();

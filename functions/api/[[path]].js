@@ -66,9 +66,9 @@ export async function onRequest({ request, env, params }) {
     if (request.method === 'GET' && path === '/manifest') {
       let n = (url.searchParams.get('n') || '').trim(); if (!/^[\p{L}\p{N} .'&-]{1,40}$/u.test(n)) n = 'Family';
       const full = /expenses$/i.test(n) ? n : n + ' Expenses', jo = url.searchParams.get('j') === '1'; // j=1: this app was installed from a family invite link (join only) // iPhone uses short_name for the Add to Home Screen label, so keep the full name (never cut it)
-      return new Response(JSON.stringify({ id: '/', name: full, short_name: full, description: 'Track ' + full.toLowerCase() + ' and split bills.', start_url: jo ? '/?source=pwa&join=1' : '/?source=pwa', scope: '/', display: 'standalone', orientation: 'portrait',
+      return new Response(JSON.stringify({ id: '/', name: full, short_name: full, description: 'Track ' + full.toLowerCase() + ' and split bills.', start_url: jo ? '/?source=pwa&join=1' + (/^[a-f0-9]{32}$/.test(url.searchParams.get('t') || '') ? '&t=' + url.searchParams.get('t') : '') : '/?source=pwa', scope: '/', display: 'standalone', orientation: 'portrait',
         background_color: '#F2F2F7', theme_color: '#F2F2F7', categories: ['finance', 'lifestyle'], launch_handler: { client_mode: 'navigate-existing' },
-        related_applications: [{ platform: 'webapp', url: url.origin + '/api/manifest?n=' + encodeURIComponent(n) + (jo ? '&j=1' : '') }], prefer_related_applications: false,
+        related_applications: [{ platform: 'webapp', url: url.origin + '/api/manifest?n=' + encodeURIComponent(n) + (jo ? '&j=1' : '') + (jo && /^[a-f0-9]{32}$/.test(url.searchParams.get('t') || '') ? '&t=' + url.searchParams.get('t') : '') }], prefer_related_applications: false,
         icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }),
         { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=300' } });
     }
@@ -143,6 +143,17 @@ export async function onRequest({ request, env, params }) {
       if (!f.active) return inactive();
       return json({ family: { id: f.id, name: f.name, ownerId: f.owner_id, createdAt: f.created_at }, memberId: p.member_id, key: f.fkey });
     }
+    if (path === '/login/token') {
+      const t = String(b.token || ''); if (!/^[a-f0-9]{32}$/.test(t)) return fail('This sign-in link is not valid', 404);
+      const lt = await env.DB.prepare('SELECT * FROM login_tokens WHERE token=?').bind(t).first();
+      if (!lt) return fail('This sign-in link is not valid', 404);
+      const ph = await env.DB.prepare('SELECT 1 FROM phones WHERE member_id=? AND family_id=?').bind(lt.member_id, lt.family_id).first();
+      if (!ph) return fail('This member is no longer in the family', 404);
+      const f = await env.DB.prepare('SELECT * FROM families WHERE id=?').bind(lt.family_id).first();
+      if (!f) return fail('This sign-in link is not valid', 404);
+      if (!f.active) return inactive();
+      return json({ family: { id: f.id, name: f.name, ownerId: f.owner_id, createdAt: f.created_at }, memberId: lt.member_id, key: f.fkey });
+    }
     if (path === '/invite/create') {
       const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
       if (!f.active) return inactive();
@@ -156,14 +167,24 @@ export async function onRequest({ request, env, params }) {
       if (!i.active) return inactive();
       if (!validName(b.firstName || '') || !validName(b.lastName || '')) return fail('Enter your first and last name (letters only)');
       if (!validMobile(b.mobile)) return fail('Enter a valid 10-digit mobile number');
-      const ph = await env.DB.prepare('SELECT family_id FROM phones WHERE mobile=?').bind(b.mobile).first();
+      const ph = await env.DB.prepare('SELECT family_id,member_id FROM phones WHERE mobile=?').bind(b.mobile).first();
+      if (ph && ph.family_id === i.family_id) {
+        const fam = await env.DB.prepare('SELECT owner_id FROM families WHERE id=?').bind(i.family_id).first();
+        if (fam && fam.owner_id !== ph.member_id) { // returning member (reinstalling): sign them in, never create a second entry
+          const rt = hex(16);
+          await env.DB.prepare('INSERT INTO login_tokens(token,family_id,member_id,created_at) VALUES(?,?,?,?)').bind(rt, i.family_id, ph.member_id, Date.now()).run();
+          return json({ familyName: i.name, memberId: ph.member_id, token: rt, returning: true });
+        }
+      }
       if (ph) return ph.family_id === i.family_id
         ? json({ error: 'This number is already part of ' + i.name + '.', code: 'same_family', familyName: i.name }, 409)
         : json({ error: 'This mobile number is already registered with another family.', code: 'other_family' }, 409);
       const m = { id: hex(8), familyId: i.family_id, firstName: cap(b.firstName), lastName: cap(b.lastName), mobile: b.mobile, role: 'member', createdAt: Date.now() };
       await env.DB.prepare('INSERT INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(m.mobile, m.familyId, m.id).run();
       await putDoc(env, i.family_id, 'members', m, false);
-      return json({ familyName: i.name, memberId: m.id });
+      const lt = hex(16);
+      await env.DB.prepare('INSERT INTO login_tokens(token,family_id,member_id,created_at) VALUES(?,?,?,?)').bind(lt, i.family_id, m.id, Date.now()).run();
+      return json({ familyName: i.name, memberId: m.id, token: lt });
     }
     if (path === '/admin/login') return adminLogin(env, request, b);
     if (path.startsWith('/admin/')) {
@@ -182,7 +203,7 @@ export async function onRequest({ request, env, params }) {
         if (b.col && b.id) { const r = await env.DB.prepare('SELECT json FROM docs WHERE family_id=? AND col=? AND id=?').bind(b.familyId, b.col, b.id).first(); if (!r) return fail('Not found', 404);
           if (b.col === 'members') await env.DB.prepare('DELETE FROM phones WHERE member_id=? AND family_id=?').bind(b.id, b.familyId).run();
           await putDoc(env, b.familyId, b.col, JSON.parse(r.json), true); return json({ ok: true }); }
-        await env.DB.batch([env.DB.prepare('DELETE FROM docs WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM phones WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM invites WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM families WHERE id=?').bind(b.familyId)]);
+        await env.DB.batch([env.DB.prepare('DELETE FROM docs WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM phones WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM invites WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM login_tokens WHERE family_id=?').bind(b.familyId), env.DB.prepare('DELETE FROM families WHERE id=?').bind(b.familyId)]);
         return json({ ok: true });
       }
     }

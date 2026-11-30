@@ -35,8 +35,9 @@ const Sync={
       else if(e.status===401&&!DB.state.removed){DB.state.removed=true;DB.persist();clearInterval(Sync.timer);App.render()}}
     finally{Sync.busy=false}},
   /* join an existing family on this device by mobile number */
-  async login(mobile){
-    const r=await Sync.api('login',{mobile});
+  async login(mobile){return Sync.enter(await Sync.api('login',{mobile}))},
+  async loginToken(token){return Sync.enter(await Sync.api('login/token',{token}))},
+  async enter(r){
     const s=await Sync.api('sync',{familyId:r.family.id,key:r.key,since:0,changes:[]});
     const data={family:r.family,me:r.memberId,members:[],categories:[],expenses:[],settlements:[],prefs:{},sync:{familyId:r.family.id,key:r.key,rev:s.rev},outbox:[]};
     s.docs.forEach(({c,d,del})=>{if(!del&&data[c])data[c].push(d)});
