@@ -10,8 +10,7 @@ const Install={
   init(){
     addEventListener('beforeinstallprompt',e=>{e.preventDefault();Install.deferred=e;if(DB.pref('installed',false)&&!Install.isStandalone()){DB.setPref('installed',false);const m=$('#lmsg');if(m)m.textContent=''}  /* browser offers install => app was removed */
       Install.maybeShow();
-      // Browsers only allow the install dialog after a tap: use the very first tap on the page
-      if(Install.shouldAsk()&&!Install.tapArmed){Install.tapArmed=true;addEventListener('pointerup',function f(ev){if(ev.target.closest&&ev.target.closest('.sheet,.dialog,.toast'))return;removeEventListener('pointerup',f);Install.nativePrompt()},{once:false})}});
+      });
     // Android browsers without one-tap install (Samsung Internet, Firefox, in-app browsers): show manual steps
     if(/android/i.test(navigator.userAgent))setTimeout(()=>{if(!Landing.needed()&&!Install.deferred&&Install.shouldAsk()&&!Install.sheetOpen)Install.sheet()},3500);
     addEventListener('appinstalled',()=>{DB.setPref('installed',true);Install.deferred=null;$('.install-top')?.remove();$('.sheet.install')?.classList.remove('show');toast('App installed 🎉');if(location.hash==='#settings')App.render(true)});
@@ -42,6 +41,7 @@ const Landing={
       return`<ol class="steps">${inApp?'<li><span class="n">↗</span><span>This is an in-app browser. Tap <b>⋯</b> then <b>Open in Safari</b> first — apps can only be installed from Safari</span></li>':''}<li><span class="n">${I.share}</span><span>Tap the <b>Share</b> button in Safari</span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Add to Home Screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Add</b>, then open <b>${esc(Brand.name())}</b> from your Home Screen</span></li></ol>`}
     return`<ol class="steps"><li><span class="n">⋮</span><span>Tap the browser menu <b>⋮</b></span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Install</b>, then open <b>${esc(Brand.name())}</b></span></li></ol>`},
   show(banner){
+    try{const bn=sessionStorage.getItem('fe.banner');if(bn&&!banner){banner=bn;sessionStorage.removeItem('fe.banner')}}catch(e){}
     const ios=Install.isIOS();
     $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>${esc(Brand.name())}</h1>${banner?`<p class="pos" style="font-weight:600;margin:0 0 8px">${esc(banner)}</p>`:''}<p class="mut l-sub">Track spending and split bills with your family.</p>
       <div class="l-box"><button class="btn" id="dl">Download App</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p>${DB.fam()||Brand.override?'':'<p class="footnote" style="text-align:center"><a href="#" id="nm" class="link">Already have a family? Add your family name</a></p>'}</div></main>`;
@@ -55,6 +55,8 @@ const Landing={
     if(ios)steps();else setTimeout(()=>{if(!Install.deferred&&!Install.installed()&&$('#lsteps'))steps()},3500);
     if(Install.installed())msg(`Already installed — open “${Brand.name()}” from your home screen.`);
     addEventListener('appinstalled',()=>Landing.done());
+    // on the Download page only: a tap on empty space also opens the install dialog (never on inputs, links or sheets)
+    if(!Landing.tapArmed){Landing.tapArmed=true;addEventListener('pointerup',ev=>{if(!$('#dl')||!Install.deferred||ev.target.closest('input,textarea,select,a,button,.sheet,.dialog'))return;Install.nativePrompt()})}
     const nm=$('#nm');if(nm)nm.onclick=e=>{e.preventDefault();openSheet({title:'Your family',right:'Continue',body:'<p class="footnote" style="margin:0 0 12px">Enter your mobile number so the app can be named after your family.</p><div class="list"><div class="field"><label>Mobile</label><input id="nmm" inputmode="numeric" maxlength="10" placeholder="10 digits"></div></div><p class="footnote" id="nme" style="color:var(--red)"></p>',
       async onRight(sh){const m=$('#nmm',sh.el).value.replace(/\D/g,'');const er=$('#nme',sh.el);er.textContent='';if(!Members.validMobile(m)){er.textContent='Enter a valid 10-digit mobile number.';return}
         try{const r=await Sync.api('family/name',{mobile:m});Brand.override=r.name;Brand.apply();sh.close();Landing.show()}catch(x){er.textContent=x.status?x.message:'Could not reach the server. Check your internet.'}}})};
@@ -72,7 +74,9 @@ const Landing={
       if(!Members.validName(f)||!Members.validName(l)){err.textContent='Enter your first and last name (letters only).';return}if(!Members.validMobile(m)){err.textContent='Enter a valid 10-digit mobile number.';return}
       $('#jgo').disabled=true;
       try{const jr=await Sync.api('invite/join',{token,firstName:f,lastName:l,mobile:m});await Sync.login(m);try{localStorage.setItem('fe.join','1');localStorage.setItem('fe.jt',jr.token||'')}catch(e){}history.replaceState(null,'','/?join=1'+(jr.token?'&t='+jr.token:''));Brand.apply();
-        if(Install.isStandalone()){App.start();return}Landing.show(jr.returning?`Welcome back to ${name}!`:`You joined ${name}!`)}
+        if(Install.isStandalone()){App.start();return}
+        try{sessionStorage.setItem('fe.banner',jr.returning?`Welcome back to ${name}!`:`You joined ${name}!`)}catch(e){}
+        location.replace('/?join=1'+(jr.token?'&t='+jr.token:''));return}
       catch(e){if(e.code==='same_family'){try{localStorage.setItem('fe.join','1')}catch(e2){}history.replaceState(null,'','/?join=1');Brand.override=name;Brand.apply();Landing.show(`You are already in ${name}. Install the app, then tap “Join family” and enter your number.`);return}
         err.textContent=e.status?e.message:'Could not reach the server. Check your internet.';$('#jgo').disabled=false}}
   }
