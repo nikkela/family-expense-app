@@ -10,6 +10,8 @@ A family expense tracker with Apple-style design: expenses, splits between famil
 
 ## Tasks
 
+Full detailed breakdown with "done when" checks: [TASKS.md](TASKS.md)
+
 ### Phase 1: Setup
 - [ ] iOS-style layout (large titles, rounded cards, blurred bottom tab bar, system fonts)
 - [ ] Tabs: Home · Expenses · Split · Reports · Settings
