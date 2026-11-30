@@ -153,3 +153,8 @@ a{text-decoration:none;color:inherit}a.link,.link{color:var(--blue)}
 .brand-row>span{min-width:0}
 .brand-logo{width:44px;height:44px;border-radius:11px;flex:none;box-shadow:0 4px 12px rgba(10,132,255,.3)}
 .brand-row.sm{gap:7px}.brand-row.sm .brand-logo{width:22px;height:22px;border-radius:6px;box-shadow:none}
+
+/* Home cards you can tap, and the badge on the Split tab */
+.tapcard{display:block;width:100%;text-align:left;cursor:pointer;transition:transform .12s,opacity .12s}.tapcard:active{opacity:.85;transform:scale(.985)}
+button.stat{color:var(--label)}
+.tab{position:relative}.tab[data-badge]::after{content:attr(data-badge);position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;line-height:1}

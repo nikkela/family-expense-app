@@ -119,7 +119,27 @@ export async function onRequest({ request, env, params }) {
       for (const ch of (Array.isArray(b.changes) ? b.changes : []).slice(0, 200)) {
         if (!COLS.includes(ch.c)) continue; const d = cleanDoc(ch.c, ch.d); if (!d) { rejected.push({ c: ch.c, id: ch.d?.id, why: 'invalid' }); continue; }
         d.familyId = f.id;
-        if (ch.c === 'expenses' || ch.c === 'settlements') {
+        if (ch.c === 'settlements') {
+          // A payment between two people: one side records it (pending), the OTHER side approves or rejects it.
+          const who = typeof b.memberId === 'string' ? b.memberId : null;
+          const st = x => x.status || 'approved';
+          const same = (x, y) => x.from === y.from && x.to === y.to && x.amount === y.amount && x.createdBy === y.createdBy && x.mode === y.mode && x.date === y.date;
+          const cur = await env.DB.prepare('SELECT json,deleted FROM docs WHERE family_id=? AND col=? AND id=?').bind(f.id, 'settlements', d.id).first();
+          const no = old => { rejected.push({ c: 'settlements', id: d.id, why: 'not_yours', current: old || null }); };
+          if (!cur || cur.deleted) {
+            if (cur && cur.deleted) continue;                       // already removed: ignore stale re-sends
+            if (ch.del) continue;
+            // a new payment: must come from one of the two people, as the one recording it, and start as pending
+            if (!who || d.createdBy !== who || (d.from !== who && d.to !== who) || d.from === d.to || d.status !== 'pending' || d.decidedBy) { no(null); continue; }
+          } else {
+            const old = JSON.parse(cur.json), counter = old.createdBy === old.from ? old.to : old.from;
+            if (ch.del) { if (!who || who !== old.createdBy || st(old) === 'approved') { no(old); continue; } }          // only the recorder removes it, and never once approved
+            else if (st(old) !== 'pending' || !same(d, old)) { no(old); continue; }                                  // approved/rejected records are final; the money details never change
+            else if (who && who === counter && (d.status === 'approved' || d.status === 'rejected')) { d.decidedBy = who; d.decidedAt = Date.now(); } // the OTHER person decides
+            else if (who && who === old.createdBy && d.status === 'pending') { /* the recorder re-sending the same pending payment: nothing changes */ }
+            else { no(old); continue; }
+          }
+        } else if (ch.c === 'expenses') {
           // An entry belongs to the person who added it. Nobody else may edit or delete it.
           const who = typeof b.memberId === 'string' ? b.memberId : null;
           const cur = await env.DB.prepare('SELECT json,deleted FROM docs WHERE family_id=? AND col=? AND id=?').bind(f.id, ch.c, d.id).first();

@@ -23,6 +23,7 @@ const App={
     if(!$('#view'))return;const r=App.route(),base=r.split('/')[0];const y=scrollY;
     Rep.killCharts();
     $$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.t===base));
+    { const n=Split.toApprove().length,sp=$('.tab[data-t=split]');if(sp){if(n)sp.dataset.badge=n;else delete sp.dataset.badge} } // red number on the Split tab = payments waiting for you
     const title=TITLES[r]||'Home';const big=r==='home'?Brand.name():title;const logo=c=>`<img class="${c}" src="icons/icon-192.png" alt="">`;
     if(r==='home'){$('#lt').innerHTML=`<span class="brand-row">${logo('brand-logo')}<span>${esc(big)}</span></span>`;$('#nt').innerHTML=`<span class="brand-row sm">${logo('brand-logo')}<span>${esc(DB.fam().name)}</span></span>`}
     else{$('#lt').textContent=big;$('#nt').textContent=title}
@@ -33,7 +34,7 @@ const App={
     let h='';if(r==='home')h=Rep.home();else if(r==='expenses')h=Exp.screen();else if(r==='split')h=Split.screen();else if(r==='reports')h=Rep.screen();
     else if(r==='settings')h=App.settings();else if(r==='settings/members')h=Members.screen();else if(r==='settings/categories')h=Cats.screen();else{location.hash='#home';return}
     $('#view').innerHTML=h;
-    if(r==='home')Exp.bindRows($('#view'));else if(r==='expenses')Exp.bind();else if(r==='split')Split.bind();else if(r==='reports')Rep.bind();
+    if(r==='home'){Exp.bindRows($('#view'));Rep.bindHome($('#view'))}else if(r==='expenses')Exp.bind();else if(r==='split')Split.bind();else if(r==='reports')Rep.bind();
     else if(r==='settings')App.bindSettings();else if(r==='settings/members')Members.bind();else if(r==='settings/categories')Cats.bind();
     const bk=$('#back');if(bk)bk.onclick=()=>history.length>1?history.back():location.hash='#settings';
     // install banner on Home for people who skipped the popup
@@ -45,7 +46,7 @@ const App={
     return`<div class="section"><div class="list"><button class="row tap" onclick="location.hash='#settings/members'">${avatar(me,'')}<span class="grow"><span class="t">${esc(fullName(me))}</span><span class="sub">${esc(DB.fam().name)} · ${ms.length} member${ms.length>1?'s':''}</span></span><span class="chev">›</span></button></div>
     <h3>Family</h3><div class="list"><button class="row tap" onclick="location.hash='#settings/members'"><span class="grow">Members</span><span class="val">${ms.length}</span><span class="chev">›</span></button>
       <button class="row tap" onclick="location.hash='#settings/categories'"><span class="grow">Categories</span><span class="val">${DB.list('categories').length}</span><span class="chev">›</span></button></div>
-    <h3>Sync</h3><div class="list"><button class="row tap" id="syncnow"><span class="grow"><span class="t">Sync now</span><span class="sub">${esc(Sync.status())}</span></span><span class="chev">›</span></button></div>
+    <h3>Sync</h3><div class="list"><div class="row" id="syncst"><span class="grow"><span class="t">Syncs automatically</span><span class="sub">${esc(Sync.status())}</span></span><span class="dot" style="background:${Sync.err?'var(--orange)':'var(--green)'}"></span></div></div>
     <h3>Appearance</h3><div class="card pad"><div class="seg" id="th">${[['system','System'],['light','Light'],['dark','Dark']].map(([k,l])=>`<button data-k="${k}" class="${th===k?'on':''}">${l}</button>`).join('')}</div></div>
     <h3>App</h3><div class="list">${Install.settingsRow()}</div>
     <p class="footnote">${Sync.enabled?'Synced — your family sees updates within seconds.':'Connecting… your data is saved on this device and will sync when online.'}</p>
@@ -53,7 +54,6 @@ const App={
   bindSettings(){
     $$('#th button').forEach(b=>b.onclick=()=>{DB.setPref('theme',b.dataset.k);App.theme()});
     Install.bindSettings();
-    $('#syncnow').onclick=async()=>{toast('Syncing…');const ok=await Sync.kick(true);toast(ok?'Everything is up to date':'Could not sync: '+(Sync.err||'no connection'));App.render(true)};
   },
   theme(){const t=DB.pref('theme','system');if(t==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t;
     document.querySelector('meta[name=theme-color]:not([media])')?.setAttribute('content',getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())}
