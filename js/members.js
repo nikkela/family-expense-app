@@ -3,9 +3,9 @@ const Members={
   validName:s=>/^[\p{L}][\p{L} .'-]*$/u.test(s.trim()),
   validMobile:s=>/^[6-9]\d{9}$/.test(s),
   welcome(done,host){
-    const root=host||$('#app'),finish=done||(()=>{location.hash='#home';App.start();Install.maybeShow()});
+    const joinOnly=/[?&]join=1/.test(location.search),root=host||$('#app'),finish=done||(()=>{location.hash='#home';App.start();Install.maybeShow()});
     root.innerHTML=`<div class="welcome">${host?'':'<img class="logo" src="icons/icon-192.png" alt=""><h1>Family Expenses</h1><p class="s">Track spending and split bills with your family.</p>'}
-    <div class="seg" id="wseg" style="margin-bottom:16px"><button class="on" data-m="new">New family</button><button data-m="join">Join family</button></div>
+    <div class="seg" id="wseg" style="margin-bottom:16px;${joinOnly?'display:none':''}"><button class="on" data-m="new">New family</button><button data-m="join">Join family</button></div>
     <div id="wform"></div></div>`;
     const draw=m=>{
       $$('#wseg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
@@ -35,7 +35,7 @@ const Members={
           $('#go').disabled=false;if(ok)finish()};
 }
     };
-    $$('#wseg button').forEach(b=>b.onclick=()=>draw(b.dataset.m));draw('new');
+    $$('#wseg button').forEach(b=>b.onclick=()=>draw(b.dataset.m));draw(joinOnly?'join':'new');
   },
   async join(mobile){
     const m=await Sync.login(mobile);return !!m;

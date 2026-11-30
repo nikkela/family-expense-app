@@ -71,9 +71,9 @@ const Landing={
     $('#jgo').onclick=async()=>{const f=$('#jf').value.trim(),l=$('#jl').value.trim(),m=$('#jm').value.replace(/\D/g,''),err=$('#jerr');err.textContent='';
       if(!Members.validName(f)||!Members.validName(l)){err.textContent='Enter your first and last name (letters only).';return}if(!Members.validMobile(m)){err.textContent='Enter a valid 10-digit mobile number.';return}
       $('#jgo').disabled=true;
-      try{await Sync.api('invite/join',{token,firstName:f,lastName:l,mobile:m});await Sync.login(m);history.replaceState(null,'','/');Brand.apply();
+      try{await Sync.api('invite/join',{token,firstName:f,lastName:l,mobile:m});await Sync.login(m);try{localStorage.setItem('fe.join','1')}catch(e){}history.replaceState(null,'','/?join=1');Brand.apply();
         if(Install.isStandalone()){App.start();return}Landing.show(`You joined ${name}!`)}
-      catch(e){if(e.code==='same_family'){history.replaceState(null,'','/');Brand.override=name;Brand.apply();Landing.show(`You are already in ${name}. Install the app, then tap “Join family” and enter your number.`);return}
+      catch(e){if(e.code==='same_family'){try{localStorage.setItem('fe.join','1')}catch(e2){}history.replaceState(null,'','/?join=1');Brand.override=name;Brand.apply();Landing.show(`You are already in ${name}. Install the app, then tap “Join family” and enter your number.`);return}
         err.textContent=e.status?e.message:'Could not reach the server. Check your internet.';$('#jgo').disabled=false}}
   }
 };

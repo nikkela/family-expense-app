@@ -7,7 +7,7 @@ const Brand={
   apply(){const n=Brand.name();document.title=n;
     const m=document.querySelector('meta[name=apple-mobile-web-app-title]');if(m)m.content=n;
     const l=document.querySelector('link[rel=manifest]');const fn=Brand.fam();
-    if(l&&fn){const h='/api/manifest?n='+encodeURIComponent(fn);if(l.getAttribute('href')!==h)l.setAttribute('href',h)}}
+    if(l&&fn){let jn=false;try{jn=!!localStorage.getItem('fe.join')}catch(e){}const h='/api/manifest?n='+encodeURIComponent(fn)+(jn?'&j=1':'');if(l.getAttribute('href')!==h)l.setAttribute('href',h)}}
 };
 const $=(q,r=document)=>r.querySelector(q), $$=(q,r=document)=>[...r.querySelectorAll(q)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
