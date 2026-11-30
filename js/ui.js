@@ -49,7 +49,9 @@ function openSheet({title='',left='Cancel',right='',body='',onRight,onLeft,cls='
   ov.onclick=()=>api.close();
   const l=$('.l',sh),r=$('.r',sh);
   if(l)l.onclick=()=>{onLeft?onLeft(api):api.close()};
-  if(r){if(!right)r.style.visibility='hidden';r.onclick=()=>onRight&&onRight(api)}
+  if(r){if(!right)r.style.visibility='hidden';
+    r.onclick=()=>{if(!onRight||api.busy||api.closed)return;api.busy=true; // a quick second tap must never run the action twice
+      Promise.resolve().then(()=>onRight(api)).catch(()=>{}).finally(()=>{if(!api.closed)api.busy=false})}}
   // drag to dismiss
   let y0=null;const g=$('.grab',sh);g.style.padding='8px 0 4px';g.style.touchAction='none';
   g.addEventListener('touchstart',e=>{y0=e.touches[0].clientY},{passive:true});

@@ -32,6 +32,8 @@ function cleanDoc(col, d) {
   if (!d || typeof d !== 'object' || typeof d.id !== 'string' || d.id.length > 64) return null;
   if (JSON.stringify(d).length > 20000) return null;
   if (col === 'expenses' && !(typeof d.amount === 'number' && d.amount > 0 && d.amount < 1e9)) return null;
+  // no future dates (a day and a half of slack covers every time zone)
+  if (col === 'expenses' && !(typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.date <= new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10))) return null;
   if (col === 'members' && (!validMobile(d.mobile) || !validName(d.firstName || '') )) return null;
   return d;
 }
