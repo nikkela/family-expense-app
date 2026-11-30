@@ -58,6 +58,7 @@ DB.onChange(()=>{if($('#view'))App.render(true)});
 document.addEventListener('DOMContentLoaded',async()=>{
   App.theme();Install.init();
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if(Landing.needed()){Landing.show();return}
   await Sync.init();App.start();Install.maybeShow();
   if(DB.fam())console.assert(Split.selfTest(),'Split self-test failed');
 });

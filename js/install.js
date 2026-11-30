@@ -6,9 +6,10 @@ const Install={
   installed(){return Install.isStandalone()||DB.pref('installed',false)},
   isAndroid(){return /android/i.test(navigator.userAgent)},
   canInstall(){return !Install.installed()&&(!!Install.deferred||Install.isIOS()||Install.isAndroid())},
-  async nativePrompt(){const d=Install.deferred;if(!d)return;Install.deferred=null;d.prompt();const r=await d.userChoice;if(r.outcome==='accepted')DB.setPref('installed',true);else DB.setPref('installLater',Date.now())},
+  async nativePrompt(){const d=Install.deferred;if(!d)return;Install.deferred=null;d.prompt();const r=await d.userChoice;if(r.outcome==='accepted'){DB.setPref('installed',true);if($('.landing'))Landing.done()}else DB.setPref('installLater',Date.now())},
   init(){
-    addEventListener('beforeinstallprompt',e=>{e.preventDefault();Install.deferred=e;Install.maybeShow();
+    addEventListener('beforeinstallprompt',e=>{e.preventDefault();Install.deferred=e;if(DB.pref('installed',false)&&!Install.isStandalone()){DB.setPref('installed',false);const m=$('#lmsg');if(m)m.textContent=''}  /* browser offers install => app was removed */
+      Install.maybeShow();
       // Browsers only allow the install dialog after a tap: use the very first tap on the page
       if(Install.shouldAsk()&&!Install.tapArmed){Install.tapArmed=true;addEventListener('pointerup',function f(ev){if(ev.target.closest&&ev.target.closest('.sheet,.dialog,.toast'))return;removeEventListener('pointerup',f);Install.nativePrompt()},{once:false})}});
     // Android browsers without one-tap install (Samsung Internet, Firefox, in-app browsers): show manual steps
@@ -30,4 +31,29 @@ const Install={
   settingsRow(){if(Install.installed())return`<div class="row"><span class="grow">App installed</span><span class="val">✓</span></div>`;
     return`<button class="row tap" id="insrow"><span class="grow">Install App</span><span class="chev">›</span></button>`},
   bindSettings(){const r=$('#insrow');if(r)r.onclick=()=>{if(Install.canInstall())Install.sheet(true);else toast('Use your browser menu → “Install app” / “Add to Home Screen”')}}
+};
+
+/* Landing page: the site link shows only this "Download app" page. The real app runs once installed (standalone). */
+const Landing={
+  // ?web=1 is a hidden developer escape to use the app inside a normal browser tab
+  needed(){return !Install.isStandalone()&&!/[?&]web=1/.test(location.search)},
+  steps(){
+    if(Install.isIOS())return`<ol class="steps"><li><span class="n">${I.share}</span><span>Tap the <b>Share</b> button in Safari</span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Add to Home Screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Add</b>, then open <b>Expenses</b> from your Home Screen</span></li></ol>`;
+    return`<ol class="steps"><li><span class="n">⋮</span><span>Tap the browser menu <b>⋮</b></span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Install</b>, then open <b>Expenses</b></span></li></ol>`},
+  show(){
+    const ios=Install.isIOS();
+    $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>Family Expenses</h1><p class="mut l-sub">Track spending and split bills with your family.<br>Free · works offline</p>
+      <div class="l-box"><button class="btn" id="dl">${ios?'How to install':'Download App'}</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p></div></main>`;
+    const msg=t=>$('#lmsg').textContent=t,steps=()=>{$('#lsteps').hidden=false;$('#dl').style.display='none'};
+    $('#dl').onclick=async()=>{
+      if(Install.installed()&&!Install.deferred){if(DB.pref('installed',false)&&!Install.isStandalone()){msg('Already installed — open “Expenses” from your home screen.')}return}
+      if(Install.deferred){const d=Install.deferred;Install.deferred=null;d.prompt();const r=await d.userChoice;if(r.outcome==='accepted'){DB.setPref('installed',true);Landing.done()}else msg('No problem — tap Download App when you are ready.');return}
+      steps()};
+    // Android Chrome: first tap anywhere also opens the native install dialog
+    addEventListener('beforeinstallprompt',()=>{if(!Landing.armed){Landing.armed=true;$('#dl').textContent='Download App'}});
+    if(!ios)setTimeout(()=>{if(!Install.deferred&&!Install.installed())steps()},3500);
+    if(Install.installed())msg('Already installed — open “Expenses” from your home screen.');
+    addEventListener('appinstalled',()=>Landing.done());
+  },
+  done(){$('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>App installed 🎉</h1><p class="mut l-sub">Open <b>Expenses</b> from your home screen to start.</p></main>`}
 };
