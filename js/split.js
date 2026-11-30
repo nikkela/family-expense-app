@@ -96,5 +96,6 @@ const Split={
       <p class="footnote">${esc(other.firstName)} will be asked to approve. Balances change only after they approve.</p>`,
       onMount(sh){$$('#sm .chip',sh.el).forEach(c=>c.onclick=()=>{mode=c.dataset.m;$$('#sm .chip',sh.el).forEach(x=>x.classList.toggle('on',x===c))})},
       onRight(sh){const a=round2(parseFloat($('#sa',sh.el).value));if(!(a>0))return toast('Enter a valid amount');
+        if(a>p.amount+0.005)return toast('You can settle at most '+inr(p.amount));
         DB.add('settlements',{from:p.from,to:p.to,amount:a,mode,date:$('#sd',sh.el).value||todayStr(),createdBy:me.id,status:'pending'});sh.close();toast(`Sent to ${other.firstName} for approval`)}})}
 };

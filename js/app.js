@@ -43,7 +43,7 @@ const App={
     if(keepScroll)scrollTo(0,y);else scrollTo(0,0);
   },
   settings(){const me=DB.me(),ms=DB.list('members'),th=DB.pref('theme','system');
-    return`<div class="section"><div class="list"><button class="row tap" onclick="location.hash='#settings/members'">${avatar(me,'')}<span class="grow"><span class="t">${esc(fullName(me))}</span><span class="sub">${esc(DB.fam().name)} · ${ms.length} member${ms.length>1?'s':''}</span></span><span class="chev">›</span></button></div>
+    return`<div class="section"><div class="list"><button class="row tap" onclick="location.hash='#settings/members'">${avatar(me,'')}<span class="grow"><span class="t">${esc(fullName(me))}</span><span class="sub">${esc(me.mobile||'')} · ${esc(DB.fam().name)} · ${ms.length} member${ms.length>1?'s':''}</span></span><span class="chev">›</span></button></div>
     <h3>Family</h3><div class="list"><button class="row tap" onclick="location.hash='#settings/members'"><span class="grow">Members</span><span class="val">${ms.length}</span><span class="chev">›</span></button>
       <button class="row tap" onclick="location.hash='#settings/categories'"><span class="grow">Categories</span><span class="val">${DB.list('categories').length}</span><span class="chev">›</span></button></div>
     <h3>Sync</h3><div class="list"><div class="row" id="syncst"><span class="grow"><span class="t">Syncs automatically</span><span class="sub">${esc(Sync.status())}</span></span><span class="dot" style="background:${Sync.err?'var(--orange)':'var(--green)'}"></span></div></div>

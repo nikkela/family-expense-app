@@ -42,7 +42,21 @@ const Rep={
         <button class="btn" id="tosplit" style="margin-top:8px">Open Split</button>`,onMount(sh){$('#tosplit',sh.el).onclick=()=>{sh.close();location.hash='#split'}}})};
   },
   /* Reports screen */
-  screen(){const{mode}=Rep.p;return`<div class="section" style="margin-bottom:0"><div class="seg" id="pm">${[['week','Week'],['month','Month'],['year','Year'],['custom','Custom']].map(([k,l])=>`<button data-k="${k}" class="${mode===k?'on':''}">${l}</button>`).join('')}</div>
+  /* The simplest report: what I have to pay, what I will get (plain words) */
+  payget(){const me=DB.me();if(!me)return'';const b=Split.balances(),pay=Split.simplify(b),nm=id=>DB.byId('members',id)?.firstName||'Someone';
+    const toPay=pay.filter(p=>p.from===me.id),toGet=pay.filter(p=>p.to===me.id),sp=round2(toPay.reduce((a,p)=>a+p.amount,0)),sg=round2(toGet.reduce((a,p)=>a+p.amount,0));
+    const wait=Split.pending().filter(s=>s.from===me.id||s.to===me.id).length;
+    const line=(txt,amt,cls)=>`<div class="row"><span class="grow">${txt}</span><span class="amt ${cls}">${inr(amt)}</span></div>`;
+    return`<div class="section" id="paygetcard" style="margin-bottom:0"><h3 style="margin:0 4px 8px;font-size:13px;color:var(--label2);text-transform:uppercase;font-weight:400">What you pay &amp; what you get</h3>
+      <div class="card pad"><div class="grid2"><div><div class="mut" style="font-size:13px">You need to pay</div><div class="big neg" id="pgPay" style="font-size:30px">${inr(sp)}</div></div><div><div class="mut" style="font-size:13px">You will get</div><div class="big pos" id="pgGet" style="font-size:30px">${inr(sg)}</div></div></div></div>
+      ${toPay.length||toGet.length?`<div class="list" style="margin-top:12px" id="pglist">${toPay.map(p=>line(`Pay <b>${esc(nm(p.to))}</b>`,p.amount,'neg')).join('')}${toGet.map(p=>line(`Get from <b>${esc(nm(p.from))}</b>`,p.amount,'pos')).join('')}</div>`:`<div class="card" style="margin-top:12px" id="pgnone">${empty('✅','You are all settled','You do not need to pay anyone, and nobody needs to pay you.')}</div>`}
+      ${wait?`<p class="footnote">${wait} payment${wait>1?'s are':' is'} waiting for approval. <a class="link" href="#split">Open Split</a></p>`:''}
+      <p class="footnote">Worked out from everyone’s shared expenses. A payment counts once both people approve it.</p></div>`},
+  /* rows for the PDF / Excel export */
+  paygetRows(){const me=DB.me(),b=Split.balances(),pay=Split.simplify(b);
+    return{mine:pay.filter(p=>p.from===me.id||p.to===me.id).map(p=>({dir:p.from===me.id?'Pay':'Get',who:fullName(DB.byId('members',p.from===me.id?p.to:p.from)),amount:p.amount})),
+      balances:DB.list('members').map(m=>({name:fullName(m),balance:b[m.id]||0}))}},
+  screen(){const{mode}=Rep.p;return Rep.payget()+`<div class="section" style="margin-bottom:0"><div class="seg" id="pm">${[['week','Week'],['month','Month'],['year','Year'],['custom','Custom']].map(([k,l])=>`<button data-k="${k}" class="${mode===k?'on':''}">${l}</button>`).join('')}</div>
     ${mode==='custom'?`<div class="list" style="margin-top:12px"><div class="field"><label>From</label><input type="date" id="pf" value="${Rep.range()[0]}"></div><div class="field"><label>To</label><input type="date" id="pt" value="${Rep.range()[1]}"></div></div>`:
     `<div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px"><button class="btn sm sec" id="pp" aria-label="Previous">‹</button><b>${esc(Rep.label())}</b><button class="btn sm sec" id="pn" aria-label="Next">›</button></div>`}</div><div id="rbody"></div>`},
   body(){const[a,b]=Rep.range(),l=Rep.inRange(a,b),tot=Rep.sum(l);let h='';
@@ -91,12 +105,17 @@ const Rep={
     const{jsPDF}=window.jspdf,doc=new jsPDF(),rows=Rep.rows(),tot=rows.reduce((s,r)=>s+r.amount,0);const pl=n=>'Rs. '+n.toLocaleString('en-IN',{maximumFractionDigits:2});
     doc.setFontSize(18);doc.text((DB.fam()?.name||'Family')+' – Expense Report',14,18);doc.setFontSize(11);doc.text(Rep.label()+'   |   Total: '+pl(tot),14,26);
     const cat={};rows.forEach(r=>cat[r.cat]=(cat[r.cat]||0)+r.amount);
-    doc.autoTable({startY:32,head:[['Category','Amount','%']],body:Object.entries(cat).sort((x,y)=>y[1]-x[1]).map(([k,v])=>[k,pl(v),(v/tot*100).toFixed(1)+'%']),headStyles:{fillColor:[0,122,255]}});
+    const pg=Rep.paygetRows(),own=fullName(DB.me());
+    doc.autoTable({startY:32,head:[['What '+own+' pays / gets','Person','Amount']],body:pg.mine.length?pg.mine.map(r=>[r.dir==='Pay'?'Pay':'Get',r.who,pl(r.amount)]):[['Nothing to pay or get — all settled','','']],headStyles:{fillColor:[52,199,89]}});
+    doc.autoTable({startY:doc.lastAutoTable.finalY+8,head:[['Category','Amount','%']],body:Object.entries(cat).sort((x,y)=>y[1]-x[1]).map(([k,v])=>[k,pl(v),(v/tot*100).toFixed(1)+'%']),headStyles:{fillColor:[0,122,255]}});
     doc.autoTable({startY:doc.lastAutoTable.finalY+8,head:[['Date','Category','Note','Paid by','Mode','Amount']],body:rows.map(r=>[r.date,r.cat,r.note,r.paid,r.mode,pl(r.amount)]),headStyles:{fillColor:[0,122,255]}});
+    doc.autoTable({startY:doc.lastAutoTable.finalY+8,head:[['Everyone','Balance']],body:pg.balances.map(r=>[r.name,(r.balance>0.004?'gets ':r.balance<-0.004?'owes ':'settled ')+(Math.abs(r.balance)>0.004?pl(Math.abs(r.balance)):'')]),headStyles:{fillColor:[0,122,255]}});
     const blob=doc.output('blob'),file=new File([blob],'expenses.pdf',{type:'application/pdf'});
     if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Expense report'});return}catch(e){if(e.name==='AbortError')return}}download('expenses.pdf',blob)}catch(e){toast('Export needs internet the first time')}},
   async xlsx(){try{toast('Preparing Excel…');await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');const rows=Rep.rows(),wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.map(r=>({Date:r.date,Category:r.cat,Note:r.note,'Paid by':r.paid,Mode:r.mode,Amount:r.amount}))),'Expenses');
     const cat={};rows.forEach(r=>cat[r.cat]=(cat[r.cat]||0)+r.amount);XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(Object.entries(cat).map(([Category,Total])=>({Category,Total}))),'Category totals');
+    const pg=Rep.paygetRows();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(pg.mine.length?pg.mine.map(r=>({'Pay or get':r.dir,Person:r.who,Amount:r.amount})):[{'Pay or get':'Nothing — all settled',Person:'',Amount:0}]),'Pay and Get');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(pg.balances.map(r=>({Person:r.name,Balance:r.balance,Meaning:r.balance>0.004?'gets':r.balance<-0.004?'owes':'settled'}))),'Balances');
     const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});download('expenses.xlsx',new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}catch(e){toast('Export needs internet the first time')}}
 };
