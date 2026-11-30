@@ -13,7 +13,7 @@ const Members={
       <div class="field"><label>Last name</label><input id="ln" autocomplete="family-name" placeholder="Patel" autocapitalize="words"></div>
       <div class="field"><label>Mobile</label><input id="mb" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10-digit number"></div>
       <div class="field"><label>Family name</label><input id="fm" placeholder="Patel Family"></div></div>
-      <p class="footnote">Your app will be named <b id="bn">Family Expenses</b></p>
+      <p class="footnote">Your family app: <b id="bn">Family Expenses</b></p>
       <p class="footnote" id="werr" style="color:var(--red)"></p><button class="btn" id="go">Get started</button>
       <p class="footnote" style="text-align:center">Free to use · your family’s data syncs automatically</p>`;
         const prev=()=>{const v=cap($('#fm').value);$('#bn').textContent=v?(/expenses$/i.test(v)?v:v+' Expenses'):'Family Expenses'};
