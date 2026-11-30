@@ -28,6 +28,8 @@ const DB=(()=>{
     },
     // used by Firebase sync / restore
     replaceAll(data){s=Object.assign(fresh(),data);save()},
+    setCollections(live){const canon=a=>JSON.stringify([...a].sort((x,y)=>String(x.id)<String(y.id)?-1:1));let ch=false;
+      COLS.forEach(c=>{if(live[c]&&canon(live[c])!==canon(s[c])){s[c]=live[c];ch=true}});if(ch){api.persist();subs.forEach(f=>f())}return ch},
     persist(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}},
     applyRemoteBatch(list){let n=0;list.forEach(({c,d,del})=>{const i=s[c].findIndex(x=>x.id===d.id);if(del){if(i>=0){s[c].splice(i,1);n++}}else if(i>=0){if((d.updatedAt||d.createdAt||0)>=(s[c][i].updatedAt||s[c][i].createdAt||0)){s[c][i]=d;n++}}else{s[c].push(d);n++}});if(n){api.persist();subs.forEach(f=>f())}return n},
     COLS

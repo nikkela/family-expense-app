@@ -1,10 +1,13 @@
 /* Family sync with the Cloudflare backend (/api). Local-first: works offline, syncs when online. */
 const Sync={
-  timer:null,busy:false,
+  timer:null,busy:false,busySince:0,tick:0,last:0,err:'',
   get enabled(){return !!DB.state.sync},
-  async api(path,body){
-    const r=await fetch('/api/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
-    const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Request failed'),{status:r.status,code:j.code});return j},
+  async api(path,body,ms=15000){
+    const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
+    try{const r=await fetch('/api/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:ac.signal});
+      const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Request failed'),{status:r.status,code:j.code});return j}
+    catch(e){if(e.name==='AbortError')throw Object.assign(new Error('Slow connection'),{timeout:true});throw e}
+    finally{clearTimeout(t)}},
   init(){
     DB.setHook((op,c,o)=>Sync.queue(op,c,o));
     if(DB.fam()&&!DB.state.sync)Sync.register();else if(DB.state.sync)Sync.start();
@@ -20,11 +23,18 @@ const Sync={
       DB.state.outbox=DB.COLS.flatMap(c=>DB.list(c).map(d=>({c,d,del:false})));DB.persist();Sync.start()}
     catch(e){if(e.status===409){toast(e.message,null,null,5000)}else setTimeout(()=>Sync.register(),15000)}},
   start(){clearInterval(Sync.timer);Sync.timer=setInterval(()=>{if(!document.hidden)Sync.kick()},4000);
-    addEventListener('online',Sync.kick);document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.kick()});Sync.kick()},
-  async kick(){
-    const sy=DB.state.sync;if(!sy||Sync.busy||DB.state.removed||!navigator.onLine)return;Sync.busy=true;
+    addEventListener('online',()=>Sync.kick(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.kick(true)});Sync.kick(true)},
+  status(){if(!DB.state.sync)return 'Not connected yet';if(Sync.err)return Sync.err+' — will retry';
+    return Sync.last?'Up to date · '+new Date(Sync.last).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Checking…'},
+  async kick(force){
+    const sy=DB.state.sync;if(!sy||DB.state.removed)return false;
+    if(!navigator.onLine){Sync.err='Offline';return false}
+    if(Sync.busy&&Date.now()-Sync.busySince<30000)return false; // a stuck request can never block sync for more than 30s
+    Sync.busy=true;Sync.busySince=Date.now();Sync.tick++;
+    // every ~30s (and on resume / "Sync now") ask for EVERYTHING and compare, so a missed update or deletion always heals
+    const full=force===true||!sy.synced||Sync.tick%8===0;
     try{const batch=(DB.state.outbox||[]).slice(0,200);
-      const r=await Sync.api('sync',{familyId:sy.familyId,key:sy.key,since:sy.rev,changes:batch,memberId:DB.me()?.id});
+      const r=await Sync.api('sync',{familyId:sy.familyId,key:sy.key,since:full?0:sy.rev,changes:batch,memberId:DB.me()?.id});
       const sent=new Set(batch);DB.state.outbox=(DB.state.outbox||[]).filter(x=>!sent.has(x));sy.rev=r.rev;
       let bad=false;(r.rejected||[]).forEach(x=>{if(x.why==='not_yours'){bad=true;const arr=DB.state[x.c]||[],i=arr.findIndex(m=>m.id===x.id);
         if(x.current){if(i>=0)arr[i]=x.current;else arr.push(x.current)}else if(i>=0)arr.splice(i,1);
@@ -32,10 +42,21 @@ const Sync={
         else if(x.why==='mobile'){bad=true;const ms=DB.state.members,i=ms.findIndex(m=>m.id===x.id);
         if(x.current){if(i>=0)ms[i]=x.current;else ms.push(x.current)}else if(i>=0)ms.splice(i,1);
         toast('That mobile number is already registered, so the change was not saved',null,null,5000)}});
-      const wasLocked=DB.state.inactive;DB.state.inactive=false;DB.persist();if(!DB.applyRemoteBatch(r.docs))DB.persist();if(wasLocked)App.start();else if(bad)App.render(true);
-      if(r.head>r.rev||(DB.state.outbox||[]).length)setTimeout(Sync.kick,200)}
-    catch(e){if(e.code==='inactive'&&!DB.state.inactive){DB.state.inactive=true;DB.persist();App.render()}
-      else if(e.status===401&&!DB.state.removed){DB.state.removed=true;DB.persist();clearInterval(Sync.timer);App.render()}}
+      if(r.name&&DB.fam()&&DB.fam().name!==r.name){DB.fam().name=r.name;Brand.apply()}
+      const wasLocked=DB.state.inactive;DB.state.inactive=false;DB.persist();
+      if(full&&r.docs.length<2000){ // the server is the truth (skipped if the reply was cut off at the server's 2000-record limit); keep only what this phone has not sent yet
+        const live={};DB.COLS.forEach(c=>live[c]=[]);r.docs.forEach(({c,d,del})=>{if(!del&&live[c])live[c].push(d)});
+        (DB.state.outbox||[]).forEach(ch=>{const arr=live[ch.c];if(!arr)return;const i=arr.findIndex(x=>x.id===ch.d.id);if(ch.del){if(i>=0)arr.splice(i,1)}else if(i>=0)arr[i]=ch.d;else arr.push(ch.d)});
+        sy.synced=true;DB.persist();if(!DB.setCollections(live)&&bad)App.render(true)}
+      else if(!DB.applyRemoteBatch(r.docs))DB.persist();
+      Sync.last=Date.now();Sync.err='';
+      if(wasLocked)App.start();else if(bad&&!full)App.render(true);
+      if(!full&&(r.head>r.rev||(DB.state.outbox||[]).length))setTimeout(Sync.kick,200);
+      return true}
+    catch(e){Sync.err=e.timeout?'Slow connection':(e.status?e.message:'No connection');
+      if(e.code==='inactive'&&!DB.state.inactive){DB.state.inactive=true;DB.persist();App.render()}
+      else if(e.status===401&&!DB.state.removed){DB.state.removed=true;DB.persist();clearInterval(Sync.timer);App.render()}
+      return false}
     finally{Sync.busy=false}},
   /* join an existing family on this device by mobile number */
   async login(mobile){return Sync.enter(await Sync.api('login',{mobile}))},
