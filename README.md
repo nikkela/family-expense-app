@@ -62,6 +62,6 @@ Full detailed breakdown with "done when" checks: [TASKS.md](TASKS.md)
 
 ## Run / deploy
 - Local: `python3 -m http.server 8000` → open http://localhost:8000
-- Deploy: push to `main`; the included GitHub Actions workflow publishes to GitHub Pages (Settings → Pages → Source: GitHub Actions).
+- Deploy: hosted on Cloudflare Pages (project `family-expense-app`), auto-deploys on every push to the production branch.
 - Visiting the site link in a browser automatically offers to install the app (Android/desktop one-tap, iPhone shows Add to Home Screen steps).
 - Sync is optional: paste your free Firebase config into `js/firebase-config.js` and apply `firestore.rules`.
