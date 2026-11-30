@@ -2,8 +2,8 @@
 const Members={
   validName:s=>/^[\p{L}][\p{L} .'-]*$/u.test(s.trim()),
   validMobile:s=>/^[6-9]\d{9}$/.test(s),
-  welcome(){
-    const root=$('#app');
+  welcome(done){
+    const root=$('#app'),finish=done||(()=>{location.hash='#home';App.start();Install.maybeShow()});
     root.innerHTML=`<div class="welcome"><img class="logo" src="icons/icon-192.png" alt="">
     <h1>Family Expenses</h1><p class="s">Track spending and split bills with your family.</p>
     <div class="seg" id="wseg" style="margin-bottom:16px"><button class="on" data-m="new">New family</button><button data-m="join">Join family</button></div>
@@ -14,20 +14,22 @@ const Members={
       <div class="field"><label>Last name</label><input id="ln" autocomplete="family-name" placeholder="Patel" autocapitalize="words"></div>
       <div class="field"><label>Mobile</label><input id="mb" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10-digit number"></div>
       <div class="field"><label>Family name</label><input id="fm" placeholder="Patel Family"></div></div>
+      <p class="footnote">Your app will be named <b id="bn">Family Expenses</b></p>
       <p class="footnote" id="werr" style="color:var(--red)"></p><button class="btn" id="go">Get started</button>
-      <p class="footnote" style="text-align:center">Free to use · data stays on your device unless you turn on sync</p>`;
-        let famEdited=false;$('#fm').oninput=()=>famEdited=true;
-        $('#ln').oninput=e=>{if(!famEdited)$('#fm').value=e.target.value.trim()?cap(e.target.value)+' Family':''};
+      <p class="footnote" style="text-align:center">Free to use · your family’s data syncs automatically</p>`;
+        const prev=()=>{const v=cap($('#fm').value);$('#bn').textContent=v?(/expenses$/i.test(v)?v:v+' Expenses'):'Family Expenses'};
+        let famEdited=false;$('#fm').oninput=()=>{famEdited=true;prev()};
+        $('#ln').oninput=e=>{if(!famEdited)$('#fm').value=e.target.value.trim()?cap(e.target.value)+' Family':'';prev()};
         $('#go').onclick=()=>{const f=cap($('#fn').value),l=cap($('#ln').value),mb=$('#mb').value.replace(/\D/g,''),fam=cap($('#fm').value)||(l+' Family');
           const err=!Members.validName(f)?'Enter a valid first name (letters only).':!Members.validName(l)?'Enter a valid last name (letters only).':!Members.validMobile(mb)?'Enter a valid 10-digit mobile number.':'';
           if(err){$('#werr').textContent=err;return}
-          DB.createFamily(f,l,mb,fam);location.hash='#home';App.start();Install.maybeShow()};
+          DB.createFamily(f,l,mb,fam);finish()};
       }else{$('#wform').innerHTML=`<p class="footnote">Enter the mobile number the family owner added for you.</p><div class="list"><div class="field"><label>Mobile</label><input id="jm" inputmode="numeric" maxlength="10" placeholder="10-digit number"></div></div>
       <p class="footnote" id="werr" style="color:var(--red)"></p><button class="btn" id="go">Join</button>`;
         $('#go').onclick=async()=>{const mb=$('#jm').value.replace(/\D/g,'');if(!Members.validMobile(mb)){$('#werr').textContent='Enter a valid 10-digit mobile number.';return}
           $('#go').disabled=true;$('#werr').textContent='';let ok=false;
           try{ok=await Members.join(mb)}catch(e){$('#werr').textContent=e.status?e.message:'Could not reach the server. Check your internet.'}
-          $('#go').disabled=false;if(ok){location.hash='#home';App.start()}};
+          $('#go').disabled=false;if(ok)finish()};
 }
     };
     $$('#wseg button').forEach(b=>b.onclick=()=>draw(b.dataset.m));draw('new');
