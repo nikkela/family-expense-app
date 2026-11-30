@@ -38,21 +38,26 @@ const Landing={
   // ?web=1 is a hidden developer escape to use the app inside a normal browser tab
   needed(){return !Install.isStandalone()&&!/[?&]web=1/.test(location.search)},
   steps(){
-    if(Install.isIOS())return`<ol class="steps"><li><span class="n">${I.share}</span><span>Tap the <b>Share</b> button in Safari</span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Add to Home Screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Add</b>, then open <b>${esc(Brand.name())}</b> from your Home Screen</span></li></ol>`;
+    if(Install.isIOS()){const inApp=!/Safari\//.test(navigator.userAgent)&&!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+      return`<ol class="steps">${inApp?'<li><span class="n">↗</span><span>This is an in-app browser. Tap <b>⋯</b> then <b>Open in Safari</b> first — apps can only be installed from Safari</span></li>':''}<li><span class="n">${I.share}</span><span>Tap the <b>Share</b> button in Safari</span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Add to Home Screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Add</b>, then open <b>${esc(Brand.name())}</b> from your Home Screen</span></li></ol>`}
     return`<ol class="steps"><li><span class="n">⋮</span><span>Tap the browser menu <b>⋮</b></span></li><li><span class="n">${I.addsq}</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">${I.tick}</span><span>Tap <b>Install</b>, then open <b>${esc(Brand.name())}</b></span></li></ol>`},
+  /* first tap on Download: name the family so the app icon carries it, then come back to Download */
+  setup(){openSheet({title:'Name your app',left:'Close',right:'',body:'<p class="footnote" style="margin:0 0 12px">Your app is named after your family, e.g. <b>Patel Family Expenses</b>.</p><div id="wh"></div>',
+    onMount(sh){Members.welcome(()=>{try{sessionStorage.setItem('fe.created','1')}catch(e){}sh.close();location.reload()},$('#wh',sh.el))}})},
   show(banner){
-    if(!DB.fam()&&!banner){Members.welcome(()=>location.reload());return}
+    try{if(!banner&&sessionStorage.getItem('fe.created')&&DB.fam()){sessionStorage.removeItem('fe.created');banner=`${DB.fam().name} is ready!`}}catch(e){}
     const ios=Install.isIOS();
     $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon"><h1>${esc(Brand.name())}</h1>${banner?`<p class="pos" style="font-weight:600;margin:0 0 8px">${esc(banner)}</p>`:''}<p class="mut l-sub">Track spending and split bills with your family.<br>Free · works offline</p>
-      <div class="l-box"><button class="btn" id="dl">${ios?'How to install':'Download App'}</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p></div></main>`;
+      <div class="l-box"><button class="btn" id="dl">Download App</button><div id="lsteps" hidden>${Landing.steps()}</div><p class="footnote" id="lmsg" style="text-align:center"></p></div></main>`;
     const msg=t=>$('#lmsg').textContent=t,steps=()=>{$('#lsteps').hidden=false;$('#dl').style.display='none'};
     $('#dl').onclick=async()=>{
+      if(!DB.fam()&&!Brand.override){Landing.setup();return}
       if(Install.installed()&&!Install.deferred){if(DB.pref('installed',false)&&!Install.isStandalone()){msg(`Already installed — open “${Brand.name()}” from your home screen.`)}return}
       if(Install.deferred){const d=Install.deferred;Install.deferred=null;d.prompt();const r=await d.userChoice;if(r.outcome==='accepted'){DB.setPref('installed',true);Landing.done()}else msg('No problem — tap Download App when you are ready.');return}
       steps()};
     // Android Chrome: first tap anywhere also opens the native install dialog
     addEventListener('beforeinstallprompt',()=>{if(!Landing.armed){Landing.armed=true;$('#dl').textContent='Download App'}});
-    if(!ios)setTimeout(()=>{if(!Install.deferred&&!Install.installed()&&$('#lsteps'))steps()},3500);
+    if(!ios&&(DB.fam()||Brand.override))setTimeout(()=>{if(!Install.deferred&&!Install.installed()&&$('#lsteps'))steps()},3500);
     if(Install.installed())msg(`Already installed — open “${Brand.name()}” from your home screen.`);
     addEventListener('appinstalled',()=>Landing.done());
   },
