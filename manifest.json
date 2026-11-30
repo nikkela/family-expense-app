@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "Family Expenses",
+  "short_name": "Expenses",
+  "description": "Track family expenses, split bills and see reports.",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F2F7",
+  "theme_color": "#F2F2F7",
+  "categories": ["finance", "lifestyle", "productivity"],
+  "launch_handler": {"client_mode": "navigate-existing"},
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Home", "url": "./#home", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Reports", "url": "./#reports", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]}
+  ]
+}
