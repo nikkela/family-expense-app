@@ -65,7 +65,13 @@ export async function onRequest({ request, env, params }) {
     if (request.method === 'GET' && path === '/ping') return json({ ok: true });
     if (request.method === 'GET' && path === '/manifest') {
       let n = (url.searchParams.get('n') || '').trim(); if (!/^[\p{L}\p{N} .'&-]{1,40}$/u.test(n)) n = 'Family';
-      const full = /expenses$/i.test(n) ? n : n + ' Expenses', jo = url.searchParams.get('j') === '1'; // j=1: this app was installed from a family invite link (join only) // iPhone uses short_name for the Add to Home Screen label, so keep the full name (never cut it)
+      let fromInvite = false;
+      const invp = url.searchParams.get('invite');
+      if (/^[a-f0-9]{32}$/.test(invp || '')) {
+        const iv = await env.DB.prepare('SELECT f.name,f.active,i.expires_at,i.revoked FROM invites i JOIN families f ON f.id=i.family_id WHERE i.token=?').bind(invp).first();
+        if (iv && iv.active && !iv.revoked && iv.expires_at > Date.now() && /^[\p{L}\p{N} .'&-]{1,40}$/u.test(iv.name)) { n = iv.name; fromInvite = true; }
+      }
+      const full = /expenses$/i.test(n) ? n : n + ' Expenses', jo = fromInvite || url.searchParams.get('j') === '1'; // j=1: this app was installed from a family invite link (join only) // iPhone uses short_name for the Add to Home Screen label, so keep the full name (never cut it)
       return new Response(JSON.stringify({ id: '/', name: full, short_name: full, description: 'Track ' + full.toLowerCase() + ' and split bills.', start_url: jo ? '/?source=pwa&join=1' + (/^[a-f0-9]{32}$/.test(url.searchParams.get('t') || '') ? '&t=' + url.searchParams.get('t') : '') : '/?source=pwa', scope: '/', display: 'standalone', orientation: 'portrait',
         background_color: '#F2F2F7', theme_color: '#F2F2F7', categories: ['finance', 'lifestyle'], launch_handler: { client_mode: 'navigate-existing' },
         related_applications: [{ platform: 'webapp', url: url.origin + '/api/manifest?n=' + encodeURIComponent(n) + (jo ? '&j=1' : '') + (jo && /^[a-f0-9]{32}$/.test(url.searchParams.get('t') || '') ? '&t=' + url.searchParams.get('t') : '') }], prefer_related_applications: false,
@@ -218,7 +224,9 @@ export async function onRequest({ request, env, params }) {
       if (ph && ph.family_id === i.family_id) {
         const fam = await env.DB.prepare('SELECT owner_id FROM families WHERE id=?').bind(i.family_id).first();
         if (fam && fam.owner_id !== ph.member_id) { // returning member (reinstalling): sign them in, never create a second entry
-          const rt = hex(16);
+          let rt = /^[a-f0-9]{32}$/.test(String(b.loginToken || '')) ? b.loginToken : null;
+          if (rt && await env.DB.prepare('SELECT 1 FROM login_tokens WHERE token=?').bind(rt).first()) rt = null;
+          if (!rt) rt = hex(16);
           await env.DB.prepare('INSERT INTO login_tokens(token,family_id,member_id,created_at) VALUES(?,?,?,?)').bind(rt, i.family_id, ph.member_id, Date.now()).run();
           return json({ familyName: i.name, memberId: ph.member_id, token: rt, returning: true });
         }
@@ -229,7 +237,9 @@ export async function onRequest({ request, env, params }) {
       const m = { id: hex(8), familyId: i.family_id, firstName: cap(b.firstName), lastName: cap(b.lastName), mobile: b.mobile, role: 'member', createdAt: Date.now() };
       await env.DB.prepare('INSERT INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(m.mobile, m.familyId, m.id).run();
       await putDoc(env, i.family_id, 'members', m, false);
-      const lt = hex(16);
+      let lt = /^[a-f0-9]{32}$/.test(String(b.loginToken || '')) ? b.loginToken : null;
+      if (lt && await env.DB.prepare('SELECT 1 FROM login_tokens WHERE token=?').bind(lt).first()) lt = null;
+      if (!lt) lt = hex(16);
       await env.DB.prepare('INSERT INTO login_tokens(token,family_id,member_id,created_at) VALUES(?,?,?,?)').bind(lt, i.family_id, m.id, Date.now()).run();
       return json({ familyName: i.name, memberId: m.id, token: lt });
     }

@@ -73,14 +73,24 @@ const Landing={
       Landing.show(`You're already in ${DB.fam().name}`);return}                         // in the browser: offer the Download button
     let name;try{const r=await fetch('/api/invite/info?token='+encodeURIComponent(token));const j=await r.json();if(!r.ok)throw 0;name=j.familyName}
     catch(e){shell(`<h1>Link expired</h1><p class="mut l-sub">Ask the family owner to send you a new invite link.</p>`);return}
-    shell(`<h1>Join ${esc(name)}</h1><p class="mut l-sub" style="margin-bottom:20px">Enter your details to join this family.</p><div class="l-box" style="text-align:left"><div class="list"><div class="field"><label>First name</label><input id="jf" autocomplete="given-name" autocapitalize="words"></div><div class="field"><label>Last name</label><input id="jl" autocomplete="family-name" autocapitalize="words"></div><div class="field"><label>Mobile</label><input id="jm" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10 digits"></div></div><p class="footnote" id="jerr" style="color:var(--red)"></p><button class="btn" id="jgo">Join</button></div>`);
+    shell(`<h1>Join ${esc(name)}</h1><p class="mut l-sub" style="margin-bottom:20px">Enter your details, then tap Download App.</p><div class="l-box" style="text-align:left"><div class="list"><div class="field"><label>First name</label><input id="jf" autocomplete="given-name" autocapitalize="words"></div><div class="field"><label>Last name</label><input id="jl" autocomplete="family-name" autocapitalize="words"></div><div class="field"><label>Mobile</label><input id="jm" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10 digits"></div></div><p class="footnote" id="jerr" style="color:var(--red)"></p><button class="btn" id="jgo">Download App</button><p class="footnote" style="text-align:center">You join ${esc(name)} and get the app on your phone.</p></div>`);
     $('#jgo').onclick=async()=>{const f=$('#jf').value.trim(),l=$('#jl').value.trim(),m=$('#jm').value.replace(/\D/g,''),err=$('#jerr');err.textContent='';
       if(!Members.validName(f)||!Members.validName(l)){err.textContent='Enter your first and last name (letters only).';return}if(!Members.validMobile(m)){err.textContent='Enter a valid 10-digit mobile number.';return}
       $('#jgo').disabled=true;
-      try{const jr=await Sync.api('invite/join',{token,firstName:f,lastName:l,mobile:m});await Sync.login(m);try{localStorage.setItem('fe.join','1');localStorage.setItem('fe.jt',jr.token||'')}catch(e){}history.replaceState(null,'','/?join=1'+(jr.token?'&t='+jr.token:''));Brand.apply();
+      let pt='';try{pt=sessionStorage.getItem('fe.pt')||''}catch(e){}
+      try{const jr=await Sync.api('invite/join',{token,firstName:f,lastName:l,mobile:m,loginToken:pt||undefined});
+        const tok=jr.token||pt,banner=jr.returning?`Welcome back to ${name}!`:`You joined ${name}!`,addr='/?join=1'+(tok?'&t='+tok:'');
+        try{localStorage.setItem('fe.join','1');localStorage.setItem('fe.jt',tok||'')}catch(e){}
+        const d=Install.deferred;
+        if(d&&!Install.isStandalone()){ // Android / Chrome: open the install dialog right away, still inside the person's tap
+          Install.deferred=null;const loginP=Sync.login(m).catch(()=>{});
+          try{d.prompt();const r=await d.userChoice;await loginP;history.replaceState(null,'',addr);
+            if(r.outcome==='accepted'){DB.setPref('installed',true);Landing.done();return}}
+          catch(e2){await loginP;history.replaceState(null,'',addr)}
+          Landing.show(banner);return}                       // dialog dismissed or not allowed: the Download page has the button
+        await Sync.login(m);history.replaceState(null,'',addr);
         if(Install.isStandalone()){App.start();return}
-        try{sessionStorage.setItem('fe.banner',jr.returning?`Welcome back to ${name}!`:`You joined ${name}!`)}catch(e){}
-        location.replace('/?join=1'+(jr.token?'&t='+jr.token:''));return}
+        Landing.show(banner);return}                          // iPhone etc.: the Add to Home Screen steps show here
       catch(e){if(e.code==='same_family'){try{localStorage.setItem('fe.join','1')}catch(e2){}history.replaceState(null,'','/?join=1');Brand.override=name;Brand.apply();Landing.show(`You are already in ${name}. Install the app, then tap “Join family” and enter your number.`);return}
         err.textContent=e.status?e.message:'Could not reach the server. Check your internet.';$('#jgo').disabled=false}}
   }
