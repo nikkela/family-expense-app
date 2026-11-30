@@ -66,7 +66,11 @@ const Landing={
   /* invite link: family member enters only the details that are needed */
   async invite(token){
     const root=$('#app'),shell=(h)=>root.innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon">${h}</main>`;
-    if(DB.fam()&&DB.me()){shell(`<h1>You're already in ${esc(DB.fam().name)}</h1><p class="mut l-sub">Open the app to continue.</p>`);return}
+    if(DB.fam()&&DB.me()){ // this phone already belongs to the family
+      if(Install.isStandalone()){history.replaceState(null,'','/');App.start();return}   // inside the installed app: just open it
+      let jt='';try{jt=localStorage.getItem('fe.jt')||''}catch(e){}
+      history.replaceState(null,'','/'+(jt?'?join=1&t='+jt:''));Brand.apply();
+      Landing.show(`You're already in ${DB.fam().name}`);return}                         // in the browser: offer the Download button
     let name;try{const r=await fetch('/api/invite/info?token='+encodeURIComponent(token));const j=await r.json();if(!r.ok)throw 0;name=j.familyName}
     catch(e){shell(`<h1>Link expired</h1><p class="mut l-sub">Ask the family owner to send you a new invite link.</p>`);return}
     shell(`<h1>Join ${esc(name)}</h1><p class="mut l-sub" style="margin-bottom:20px">Enter your details to join this family.</p><div class="l-box" style="text-align:left"><div class="list"><div class="field"><label>First name</label><input id="jf" autocomplete="given-name" autocapitalize="words"></div><div class="field"><label>Last name</label><input id="jl" autocomplete="family-name" autocapitalize="words"></div><div class="field"><label>Mobile</label><input id="jm" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10 digits"></div></div><p class="footnote" id="jerr" style="color:var(--red)"></p><button class="btn" id="jgo">Join</button></div>`);
