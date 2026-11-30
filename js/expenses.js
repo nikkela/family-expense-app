@@ -102,7 +102,7 @@ const Exp={
       <div class="list"><div class="field"><label>Category</label><input id="ec" value="${esc(st.cat)}" placeholder="Type or pick" autocapitalize="words" autocomplete="off"></div></div>
       <div class="chips" id="cs" style="padding:8px 0">${suggestions.map(c=>`<button class="chip ${exact?.id===c.id?'on':''}" data-n="${esc(c.name)}">${esc(c.name)}</button>`).join('')}${st.cat.trim()&&!exact?`<button class="chip" style="color:var(--blue)" data-n="${esc(cap(st.cat))}">+ Add “${esc(cap(st.cat))}”</button>`:''}</div>
       <div class="list"><div class="field"><label>Date</label><input id="ed" type="date" value="${st.date}" max="2100-01-01"></div><div class="field"><label>Note</label><input id="en" placeholder="Optional" value="${esc(st.note)}"></div>
-      <div class="field"><label>Paid by</label><select id="ep">${members.map(m=>`<option value="${m.id}" ${m.id===st.paidBy?'selected':''}>${esc(fullName(m))}</option>`).join('')}</select></div></div>
+      <div class="field" aria-readonly="true"><label>Paid by</label><span id="ep" style="flex:1;display:flex;justify-content:flex-end;align-items:center;gap:8px;min-height:44px">${avatar(DB.byId('members',st.paidBy),'s')}<span>${esc(fullName(DB.byId('members',st.paidBy)))}</span></span></div></div>
       <div class="chips" id="em" style="padding:8px 0">${['UPI','Cash','Card','Bank'].map(m=>`<button class="chip ${st.mode===m?'on':''}" data-m="${m}">${m}</button>`).join('')}</div>
       ${members.length>1?`<div class="list"><button class="row tap" id="es"><span class="grow">Split this expense</span><span class="switch ${st.split?'on':''}"></span></button></div>`:''}
       ${st.split?`<div class="seg" id="et" style="margin-bottom:12px">${[['equal','Equal'],['amount','Amount'],['percent','%']].map(([k,l])=>`<button data-k="${k}" class="${st.type===k?'on':''}">${l}</button>`).join('')}</div>
@@ -114,7 +114,6 @@ const Exp={
       const ec=$('#ec',R);ec.oninput=()=>{st.cat=ec.value;const p=ec.selectionStart;draw();const n=$('#ec',R);n.focus();n.setSelectionRange(p,p)};
       $$('#cs .chip',R).forEach(c=>c.onclick=()=>{st.cat=c.dataset.n;draw()});
       $('#ed',R).onchange=e=>st.date=e.target.value;$('#en',R).oninput=e=>st.note=e.target.value;
-      $('#ep',R).onchange=e=>{st.paidBy=e.target.value;refreshState()};
       $$('#em .chip',R).forEach(c=>c.onclick=()=>{st.mode=c.dataset.m;$$('#em .chip',R).forEach(x=>x.classList.toggle('on',x===c))});
       const es=$('#es',R);if(es)es.onclick=()=>{st.split=!st.split;draw()};
       $$('#et button',R).forEach(b=>b.onclick=()=>{st.type=b.dataset.k;draw()});
