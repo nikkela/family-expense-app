@@ -53,16 +53,11 @@ const App={
     <h3>App</h3><div class="list">${Install.settingsRow()}</div>
     <p class="footnote">${Sync.enabled?'Synced — your family sees updates within seconds.':'Connecting… your data is saved on this device and will sync when online.'}</p>
     <p class="footnote" style="text-align:center;margin-top:24px">Family Expenses v1.0</p></div>`},
-  // Phones that cannot get a notification while the app is closed (never opened the new version, or said No): offer WhatsApp / SMS, one tap each
-  async remindOthers(){let on=[];try{on=await Sync.pushStatus()}catch(e){return}
-    const me=DB.me(),off=DB.list('members').filter(m=>m.id!==me.id&&!on.includes(m.id));if(!off.length)return;
-    const msg=encodeURIComponent('Reminder: please add today\'s expenses in Family Expenses. '+location.origin);
-    const sh=openSheet({title:'Not reached by notification',left:'Done',right:'',body:`<p class="footnote" style="margin:0 0 12px">These people have not turned on notifications, so the app can only remind them when they open it. You can also send them the reminder yourself — it will come from your own number.</p><div class="list">${off.map(m=>`<div class="row">${avatar(m,'')}<span class="grow"><span class="t">${esc(fullName(m))}</span><span class="sub">${esc(m.mobile||'')}</span></span><a class="btn sm" style="text-decoration:none;margin-right:8px" href="https://wa.me/91${esc(m.mobile||'')}?text=${msg}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" style="text-decoration:none" href="sms:+91${esc(m.mobile||'')}?&body=${msg}">SMS</a></div>`).join('')}</div>`,onLeft:()=>sh.close()});},
   bindSettings(){
     $$('#th button').forEach(b=>b.onclick=()=>{DB.setPref('theme',b.dataset.k);App.theme()});
     Install.bindSettings();
     const rm=$('#remind');if(rm)rm.onclick=async()=>{if(!await confirmDlg({title:'Send a reminder?',msg:'Everyone in the family is asked to add today\'s expenses. Nobody will see who sent it.',ok:'Send'}))return;
-      try{await Sync.remind();toast('Reminder sent to everyone');setTimeout(App.remindOthers,900)}catch(e){toast(e.status===429?'A reminder was just sent. Try again in a minute.':(e.timeout||!e.status?'No connection — try again when online':e.message))}};
+      try{await Sync.remind();toast('Reminder sent to everyone')}catch(e){toast(e.status===429?'A reminder was just sent. Try again in a minute.':(e.timeout||!e.status?'No connection — try again when online':e.message))}};
     const nf=$('#notif');if(nf)nf.onclick=async()=>{const r=await Sync.enableReminders();
       if(r==='ok'){toast('Reminders are on for this phone');App.render(true)}else if(r==='denied')toast('Notifications are blocked. Turn them on for this app in your phone settings.',null,null,6000);
       else if(r==='unsupported'||r==='nopush')toast('This phone or browser cannot show reminders when the app is closed. Install the app to your Home Screen first.',null,null,6000);else App.render(true)};

@@ -146,14 +146,6 @@ export async function onRequest({ request, env, params }) {
       await env.DB.prepare('INSERT OR REPLACE INTO push_subs(endpoint,family_id,member_id,created_at) VALUES(?,?,?,?)').bind(b.endpoint, f.id, b.memberId, Date.now()).run();
       return json({ ok: true });
     }
-    if (path === '/push/status') { // owner only: which members' phones can get reminders while the app is closed
-      const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
-      if (!f.active) return inactive();
-      if (!b.memberId || b.memberId !== f.owner_id) return fail('Only the family owner can see this', 403);
-      await pushTable(env);
-      const { results } = await env.DB.prepare('SELECT DISTINCT s.member_id FROM push_subs s JOIN phones p ON p.family_id=s.family_id AND p.member_id=s.member_id WHERE s.family_id=?').bind(f.id).all();
-      return json({ on: results.map(r => r.member_id) });
-    }
     if (path === '/remind') { // the owner asks everyone to add today's expenses; the message never says who sent it
       const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
       if (!f.active) return inactive();
