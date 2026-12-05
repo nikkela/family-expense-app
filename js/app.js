@@ -6,7 +6,7 @@ const App={
   lock(){const gone=DB.state.removed;
     $('#app').innerHTML=`<main class="landing"><img src="icons/icon-512.png" width="128" height="128" alt="" class="l-icon" style="filter:grayscale(1);opacity:.6">${gone?`<h1>Family removed</h1><p class="mut l-sub">This family was removed by the admin, so its data is no longer available.</p><div class="l-box"><button class="btn" id="startover">Start over</button></div>`:`<h1>Family inactive</h1><p class="mut l-sub">This family account is currently inactive, so the app can't be used.<br>Please contact the admin to activate it.</p>`}</main>`;
     const s=$('#startover');if(s)s.onclick=()=>{DB.replaceAll({});location.hash='';location.reload()}},
-  start(){
+  start(){try{if(navigator.clearAppBadge)navigator.clearAppBadge()}catch(e){}
     if(DB.state.inactive||DB.state.removed){App.lock();return}
     if(!DB.fam()||!DB.list('members').length){Members.welcome();Install.maybeShow();return}
     if(!DB.me())DB.setMe(DB.fam().ownerId||DB.list('members')[0].id);
@@ -39,6 +39,11 @@ const App={
     const bk=$('#back');if(bk)bk.onclick=()=>history.length>1?history.back():location.hash='#settings';
     // install banner on Home for people who skipped the popup
     $('#inst').innerHTML='';
+    // notifications are how reminders reach a closed app: until this phone allows them, ask clearly on Home
+    if(r==='home'&&window.Notification&&Notification.permission!=='granted'&&(matchMedia('(display-mode: standalone)').matches||navigator.standalone)){
+      const den=Notification.permission==='denied';
+      $('#inst').innerHTML=`<div class="install-top"><img src="icons/icon-192.png" alt=""><div class="grow"><b>Turn on notifications</b><span>${den?'Blocked — allow notifications for this app in your phone settings':'Get reminders on your phone even when the app is closed'}</span></div>${den?'':'<button class="btn sm" id="ntop">Turn on</button>'}</div>`;
+      const nb=$('#ntop');if(nb)nb.onclick=async()=>{const x=await Sync.enableReminders();if(x==='ok')toast('Notifications are on');else if(x==='nopush'||x==='unsupported')toast('This phone could not turn on notifications. Open the app from the Home Screen icon and try again.',null,null,6000);App.render(true)}}
     if(r==='home'&&Install.canInstall()&&!Install.installed()){$('#inst').innerHTML=`<div class="install-top"><img src="icons/icon-192.png" alt=""><div class="grow"><b>Family Expenses</b><span>Install the app on your device</span></div><button class="btn sm" id="itop">Get</button></div>`;$('#itop').onclick=()=>Install.sheet(true)}
     if(keepScroll)scrollTo(0,y);else scrollTo(0,0);
   },
@@ -57,7 +62,7 @@ const App={
     $$('#th button').forEach(b=>b.onclick=()=>{DB.setPref('theme',b.dataset.k);App.theme()});
     Install.bindSettings();
     const rm=$('#remind');if(rm)rm.onclick=async()=>{if(!await confirmDlg({title:'Send a reminder?',msg:'Everyone in the family is asked to add today\'s expenses. Nobody will see who sent it.',ok:'Send'}))return;
-      try{await Sync.remind();toast('Reminder sent to everyone')}catch(e){toast(e.status===429?'A reminder was just sent. Try again in a minute.':(e.timeout||!e.status?'No connection — try again when online':e.message))}};
+      try{const r=await Sync.remind();const t=DB.list('members').length;toast(r.sent>=t?'Reminder sent to everyone':'Reminder sent. '+r.sent+' of '+t+' phones get it as a notification; the rest will see it when they open the app.',null,null,r.sent>=t?3000:7000)}catch(e){toast(e.status===429?'A reminder was just sent. Try again in a minute.':(e.timeout||!e.status?'No connection — try again when online':e.message))}};
     const nf=$('#notif');if(nf)nf.onclick=async()=>{const r=await Sync.enableReminders();
       if(r==='ok'){toast('Reminders are on for this phone');App.render(true)}else if(r==='denied')toast('Notifications are blocked. Turn them on for this app in your phone settings.',null,null,6000);
       else if(r==='unsupported'||r==='nopush')toast('This phone or browser cannot show reminders when the app is closed. Install the app to your Home Screen first.',null,null,6000);else App.render(true)};

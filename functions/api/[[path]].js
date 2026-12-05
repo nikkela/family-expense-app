@@ -156,9 +156,9 @@ export async function onRequest({ request, env, params }) {
       const at = Date.now();
       await env.DB.prepare("INSERT OR REPLACE INTO docs(family_id,col,id,json,rev,deleted) VALUES(?,?,?,?,0,0)").bind(f.id, 'nudge', 'n', JSON.stringify({ at }), ).run();
       let sent = 0;
-      if (env.VAPID_PRIVATE) { // also wake phones where the app is closed (never the owner's own phone)
+      if (env.VAPID_PRIVATE) { // also wake phones where the app is closed (the owner's phone too, so the owner can see it works)
         await pushTable(env);
-        const { results } = await env.DB.prepare('SELECT s.endpoint FROM push_subs s JOIN phones p ON p.family_id=s.family_id AND p.member_id=s.member_id WHERE s.family_id=? AND s.member_id!=? LIMIT 40').bind(f.id, f.owner_id).all();
+        const { results } = await env.DB.prepare('SELECT s.endpoint FROM push_subs s JOIN phones p ON p.family_id=s.family_id AND p.member_id=s.member_id WHERE s.family_id=? LIMIT 40').bind(f.id).all();
         const out = await Promise.all(results.map(async r => [r.endpoint, await sendPush(r.endpoint, env.VAPID_PRIVATE)]));
         for (const [ep, st] of out) { if (st === 'ok') sent++; else if (st === 'gone') await env.DB.prepare('DELETE FROM push_subs WHERE endpoint=?').bind(ep).run(); }
       }

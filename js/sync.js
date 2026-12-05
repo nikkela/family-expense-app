@@ -23,7 +23,7 @@ const Sync={
       DB.state.outbox=DB.COLS.flatMap(c=>DB.list(c).map(d=>({c,d,del:false})));DB.persist();Sync.start()}
     catch(e){if(e.status===409){toast(e.message,null,null,5000)}else setTimeout(()=>Sync.register(),15000)}},
   start(){clearInterval(Sync.timer);Sync.timer=setInterval(()=>{if(!document.hidden)Sync.kick()},4000);
-    addEventListener('online',()=>Sync.kick(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.kick(true)});Sync.kick(true)},
+    addEventListener('online',()=>Sync.kick(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{navigator.clearAppBadge&&navigator.clearAppBadge()}catch(e){}Sync.kick(true)}});Sync.kick(true)},
   status(){if(!DB.state.sync)return 'Not connected yet';if(Sync.err)return Sync.err+' — will retry';
     return Sync.last?'Up to date · '+new Date(Sync.last).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Checking…'},
   // A reminder from the owner (never says who sent it). The first sync only remembers the latest one, so new phones are not nagged about old reminders.
@@ -45,8 +45,10 @@ const Sync={
   autoAsk(){if(Sync._ask||!window.Notification||Notification.permission==='default'===false)return;
     const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;if(!standalone)return;
     if(Date.now()-(DB.pref('askedNotif',0))<7*864e5)return;Sync._ask=true;
-    const h=()=>{removeEventListener('pointerup',h,true);if(Notification.permission!=='default')return;DB.setPref('askedNotif',Date.now());Sync.enableReminders()};
-    addEventListener('pointerup',h,true)},
+    const h=()=>{removeEventListener('click',h,true);removeEventListener('touchend',h,true);if(Notification.permission!=='default')return;DB.setPref('askedNotif',Date.now());Sync.enableReminders()};
+    // Android may ask straight away; iPhone only allows asking after a tap, so the tap handler below covers it
+    if(!/iPhone|iPad|iPod/.test(navigator.userAgent)){DB.setPref('askedNotif',Date.now());Sync.enableReminders().then(r=>{if(r==='ok'||r==='denied'){removeEventListener('click',h,true);removeEventListener('touchend',h,true);App.render(true)}});return}
+    addEventListener('click',h,true);addEventListener('touchend',h,true)},
   async enableReminders(){if(!window.Notification)return 'unsupported';let p=Notification.permission;if(p==='default')try{p=await Notification.requestPermission()}catch(e){}
     if(p!=='granted')return p==='denied'?'denied':'default';return (await Sync.push())?'ok':'nopush'},
   async remind(){const sy=DB.state.sync;const r=await Sync.api('remind',{familyId:sy.familyId,key:sy.key,memberId:DB.me()?.id});sy.nudgeSeen=r.at;DB.persist();return r},
