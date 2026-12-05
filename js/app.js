@@ -47,7 +47,7 @@ const App={
     <h3>Family</h3><div class="list"><button class="row tap" onclick="location.hash='#settings/members'"><span class="grow">Members</span><span class="val">${ms.length}</span><span class="chev">›</span></button>
       <button class="row tap" onclick="location.hash='#settings/categories'"><span class="grow">Categories</span><span class="val">${DB.list('categories').length}</span><span class="chev">›</span></button></div>
     ${me.role==='owner'&&ms.length>1?`<h3>Reminder</h3><div class="list"><button class="row tap" id="remind"><span class="grow"><span class="t">Remind everyone</span><span class="sub">Asks all members to add today's expenses. They won't see who sent it.</span></span><span class="chev">›</span></button></div>`:''}
-    ${window.Notification&&Notification.permission==='default'?`<h3>Notifications</h3><div class="list"><button class="row tap" id="notif"><span class="grow"><span class="t">Allow reminders on this phone</span><span class="sub">Get a notification when it's time to add expenses</span></span><span class="chev">›</span></button></div>`:''}
+    ${window.Notification&&Notification.permission!=='granted'?`<h3>Notifications</h3><div class="list"><button class="row tap" id="notif"><span class="grow"><span class="t">Allow reminders on this phone</span><span class="sub">Get a notification even when the app is closed</span></span><span class="chev">›</span></button></div>`:''}
     <h3>Sync</h3><div class="list"><div class="row" id="syncst"><span class="grow"><span class="t">Syncs automatically</span><span class="sub">${esc(Sync.status())}</span></span><span class="dot" style="background:${Sync.err?'var(--orange)':'var(--green)'}"></span></div></div>
     <h3>Appearance</h3><div class="card pad"><div class="seg" id="th">${[['system','System'],['light','Light'],['dark','Dark']].map(([k,l])=>`<button data-k="${k}" class="${th===k?'on':''}">${l}</button>`).join('')}</div></div>
     <h3>App</h3><div class="list">${Install.settingsRow()}</div>
@@ -58,7 +58,9 @@ const App={
     Install.bindSettings();
     const rm=$('#remind');if(rm)rm.onclick=async()=>{if(!await confirmDlg({title:'Send a reminder?',msg:'Everyone in the family is asked to add today\'s expenses. Nobody will see who sent it.',ok:'Send'}))return;
       try{await Sync.remind();toast('Reminder sent to everyone')}catch(e){toast(e.status===429?'A reminder was just sent. Try again in a minute.':(e.timeout||!e.status?'No connection — try again when online':e.message))}};
-    const nf=$('#notif');if(nf)nf.onclick=async()=>{try{await Notification.requestPermission()}catch(e){}App.render(true)};
+    const nf=$('#notif');if(nf)nf.onclick=async()=>{const r=await Sync.enableReminders();
+      if(r==='ok'){toast('Reminders are on for this phone');App.render(true)}else if(r==='denied')toast('Notifications are blocked. Turn them on for this app in your phone settings.',null,null,6000);
+      else if(r==='unsupported'||r==='nopush')toast('This phone or browser cannot show reminders when the app is closed. Install the app to your Home Screen first.',null,null,6000);else App.render(true)};
   },
   theme(){const t=DB.pref('theme','system');if(t==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t;
     document.querySelector('meta[name=theme-color]:not([media])')?.setAttribute('content',getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())}

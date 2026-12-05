@@ -34,6 +34,21 @@ const Sync={
     const msg='Reminder: please add today\'s expenses';
     try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('Family Expenses',{body:msg,icon:'icons/icon-192.png',tag:'fe-remind'})).catch(()=>{})}catch(e){}
     if(!document.hidden)toast('📝 '+msg,'Add',()=>{location.hash='#expenses';setTimeout(()=>{Exp.form()},400)},9000)},
+  // Ask the phone's push service for permission to wake this app for reminders, and tell the server where to send them
+  async push(){const sy=DB.state.sync;try{
+    if(!sy||!window.Notification||Notification.permission!=='granted'||!('PushManager' in window)||!navigator.serviceWorker)return false;
+    const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+    if(!sub){const k='BE4ei6GQ3-pnIVsrpeKErCED2EpcW2S0eNhRf6brCo2fDhthlJYunAsa33WIUFMeXMSkGccEn87ZrDGiqI2q1vI',pad='='.repeat((4-k.length%4)%4),raw=atob((k+pad).replace(/-/g,'+').replace(/_/g,'/'));
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,c=>c.charCodeAt(0))})}
+    await Sync.api('push/subscribe',{familyId:sy.familyId,key:sy.key,memberId:DB.me()?.id,endpoint:sub.endpoint});return true}catch(e){return false}},
+  // Reminders are on by default: the first time someone taps anything in the installed app we ask once (browsers only allow asking after a tap). Asked again at most weekly if they ignored it.
+  autoAsk(){if(Sync._ask||!window.Notification||Notification.permission==='default'===false)return;
+    const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;if(!standalone)return;
+    if(Date.now()-(DB.pref('askedNotif',0))<7*864e5)return;Sync._ask=true;
+    const h=()=>{removeEventListener('pointerup',h,true);if(Notification.permission!=='default')return;DB.setPref('askedNotif',Date.now());Sync.enableReminders()};
+    addEventListener('pointerup',h,true)},
+  async enableReminders(){if(!window.Notification)return 'unsupported';let p=Notification.permission;if(p==='default')try{p=await Notification.requestPermission()}catch(e){}
+    if(p!=='granted')return p==='denied'?'denied':'default';return (await Sync.push())?'ok':'nopush'},
   async remind(){const sy=DB.state.sync;const r=await Sync.api('remind',{familyId:sy.familyId,key:sy.key,memberId:DB.me()?.id});sy.nudgeSeen=r.at;DB.persist();return r},
   async kick(force){
     const sy=DB.state.sync;if(!sy||DB.state.removed)return false;
@@ -60,7 +75,7 @@ const Sync={
         (DB.state.outbox||[]).forEach(ch=>{const arr=live[ch.c];if(!arr)return;const i=arr.findIndex(x=>x.id===ch.d.id);if(ch.del){if(i>=0)arr.splice(i,1)}else if(i>=0)arr[i]=ch.d;else arr.push(ch.d)});
         sy.synced=true;DB.persist();if(!DB.setCollections(live)&&bad)App.render(true)}
       else if(!DB.applyRemoteBatch(r.docs))DB.persist();
-      Sync.last=Date.now();Sync.err='';
+      Sync.last=Date.now();Sync.err='';if(!Sync.pushed){Sync.pushed=true;Sync.push();Sync.autoAsk()}
       if(wasLocked)App.start();else if(bad&&!full)App.render(true);
       if(!full&&(r.head>r.rev||(DB.state.outbox||[]).length))setTimeout(Sync.kick,200);
       return true}

@@ -1,5 +1,6 @@
 /* Family Expenses API — Cloudflare Pages Function + D1 (free tier).
    Bindings/secrets (set in Pages project settings): DB (D1), ADMIN_PHONE, ADMIN_PASSWORD, ADMIN_SECRET. */
+import { sendPush, PUSH_HOST } from '../_push.js';
 const COLS = ['members', 'categories', 'expenses', 'settlements'];
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const fail = (msg, status = 400) => json({ error: msg }, status);
@@ -12,6 +13,8 @@ const validMobile = m => /^[6-9]\d{9}$/.test(String(m));
 const validName = s => typeof s === 'string' && /^[\p{L}][\p{L} .'-]{0,39}$/u.test(s.trim());
 const cap = s => s.trim().replace(/\s+/g, ' ').replace(/^\p{L}/u, c => c.toUpperCase());
 
+let pushReady = false;
+async function pushTable(env) { if (pushReady) return; await env.DB.prepare('CREATE TABLE IF NOT EXISTS push_subs(endpoint TEXT PRIMARY KEY,family_id TEXT NOT NULL,member_id TEXT NOT NULL,created_at INTEGER)').run(); pushReady = true; }
 const inactive = () => json({ error: 'This family is inactive. Please contact the admin.', code: 'inactive' }, 403);
 async function authFamily(env, b) {
   if (!b || typeof b.familyId !== 'string' || typeof b.key !== 'string') return null;
@@ -134,6 +137,15 @@ export async function onRequest({ request, env, params }) {
       await env.DB.prepare('INSERT INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(o.mobile, f.id, o.id).run();
       return json({ key });
     }
+    if (path === '/push/subscribe') { // this phone wants reminders even when the app is closed
+      const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
+      if (!f.active) return inactive();
+      if (typeof b.endpoint !== 'string' || !PUSH_HOST.test(b.endpoint)) return fail('Unsupported browser');
+      if (typeof b.memberId !== 'string' || !await env.DB.prepare('SELECT 1 FROM phones WHERE family_id=? AND member_id=?').bind(f.id, b.memberId).first()) return fail('Unauthorized', 401);
+      await pushTable(env);
+      await env.DB.prepare('INSERT OR REPLACE INTO push_subs(endpoint,family_id,member_id,created_at) VALUES(?,?,?,?)').bind(b.endpoint, f.id, b.memberId, Date.now()).run();
+      return json({ ok: true });
+    }
     if (path === '/remind') { // the owner asks everyone to add today's expenses; the message never says who sent it
       const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
       if (!f.active) return inactive();
@@ -143,7 +155,14 @@ export async function onRequest({ request, env, params }) {
       if (Date.now() - last < 60000) return fail('A reminder was just sent. Try again in a minute.', 429);
       const at = Date.now();
       await env.DB.prepare("INSERT OR REPLACE INTO docs(family_id,col,id,json,rev,deleted) VALUES(?,?,?,?,0,0)").bind(f.id, 'nudge', 'n', JSON.stringify({ at }), ).run();
-      return json({ at });
+      let sent = 0;
+      if (env.VAPID_PRIVATE) { // also wake phones where the app is closed (never the owner's own phone)
+        await pushTable(env);
+        const { results } = await env.DB.prepare('SELECT s.endpoint FROM push_subs s JOIN phones p ON p.family_id=s.family_id AND p.member_id=s.member_id WHERE s.family_id=? AND s.member_id!=? LIMIT 40').bind(f.id, f.owner_id).all();
+        const out = await Promise.all(results.map(async r => [r.endpoint, await sendPush(r.endpoint, env.VAPID_PRIVATE)]));
+        for (const [ep, st] of out) { if (st === 'ok') sent++; else if (st === 'gone') await env.DB.prepare('DELETE FROM push_subs WHERE endpoint=?').bind(ep).run(); }
+      }
+      return json({ at, sent });
     }
     if (path === '/sync') {
       const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
