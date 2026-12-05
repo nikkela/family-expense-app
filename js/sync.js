@@ -49,6 +49,7 @@ const Sync={
     addEventListener('pointerup',h,true)},
   async enableReminders(){if(!window.Notification)return 'unsupported';let p=Notification.permission;if(p==='default')try{p=await Notification.requestPermission()}catch(e){}
     if(p!=='granted')return p==='denied'?'denied':'default';return (await Sync.push())?'ok':'nopush'},
+  async pushStatus(){const sy=DB.state.sync;return (await Sync.api('push/status',{familyId:sy.familyId,key:sy.key,memberId:DB.me()?.id})).on||[]},
   async remind(){const sy=DB.state.sync;const r=await Sync.api('remind',{familyId:sy.familyId,key:sy.key,memberId:DB.me()?.id});sy.nudgeSeen=r.at;DB.persist();return r},
   async kick(force){
     const sy=DB.state.sync;if(!sy||DB.state.removed)return false;
