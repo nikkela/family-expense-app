@@ -134,6 +134,17 @@ export async function onRequest({ request, env, params }) {
       await env.DB.prepare('INSERT INTO phones(mobile,family_id,member_id) VALUES(?,?,?)').bind(o.mobile, f.id, o.id).run();
       return json({ key });
     }
+    if (path === '/remind') { // the owner asks everyone to add today's expenses; the message never says who sent it
+      const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
+      if (!f.active) return inactive();
+      if (!b.memberId || b.memberId !== f.owner_id) return fail('Only the family owner can send a reminder', 403);
+      const nr = await env.DB.prepare("SELECT json FROM docs WHERE family_id=? AND col='nudge' AND id='n'").bind(f.id).first();
+      let last = 0; try { last = nr ? Number(JSON.parse(nr.json).at) || 0 : 0; } catch (e) {}
+      if (Date.now() - last < 60000) return fail('A reminder was just sent. Try again in a minute.', 429);
+      const at = Date.now();
+      await env.DB.prepare("INSERT OR REPLACE INTO docs(family_id,col,id,json,rev,deleted) VALUES(?,?,?,?,0,0)").bind(f.id, 'nudge', 'n', JSON.stringify({ at }), ).run();
+      return json({ at });
+    }
     if (path === '/sync') {
       const f = await authFamily(env, b); if (!f) return fail('Unauthorized', 401);
       if (!f.active) return inactive();
@@ -202,7 +213,9 @@ export async function onRequest({ request, env, params }) {
       }
       const cur = await env.DB.prepare('SELECT rev FROM families WHERE id=?').bind(f.id).first();
       const docs = await allDocs(env, f.id, Number(b.since) || 0);
-      return json({ rev: docs.length ? docs[docs.length - 1].rev : Math.max(Number(b.since) || 0, 0), head: cur.rev, docs, rejected });
+      const nr = await env.DB.prepare("SELECT json FROM docs WHERE family_id=? AND col='nudge' AND id='n'").bind(f.id).first();
+      let nudge = 0; try { nudge = nr ? Number(JSON.parse(nr.json).at) || 0 : 0; } catch (e) {}
+      return json({ rev: docs.length ? docs[docs.length - 1].rev : Math.max(Number(b.since) || 0, 0), head: cur.rev, docs, rejected, nudge });
     }
     if (path === '/login') {
       if (!validMobile(b.mobile)) return fail('Enter a valid 10-digit mobile number');

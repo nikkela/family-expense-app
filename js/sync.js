@@ -26,6 +26,15 @@ const Sync={
     addEventListener('online',()=>Sync.kick(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.kick(true)});Sync.kick(true)},
   status(){if(!DB.state.sync)return 'Not connected yet';if(Sync.err)return Sync.err+' — will retry';
     return Sync.last?'Up to date · '+new Date(Sync.last).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Checking…'},
+  // A reminder from the owner (never says who sent it). The first sync only remembers the latest one, so new phones are not nagged about old reminders.
+  nudge(at){const sy=DB.state.sync;if(!sy||typeof at!=='number')return;
+    if(sy.nudgeSeen===undefined){sy.nudgeSeen=at;DB.persist();return}
+    if(at<=sy.nudgeSeen)return;sy.nudgeSeen=at;DB.persist();
+    if(DB.me()?.role==='owner')return;
+    const msg='Reminder: please add today\'s expenses';
+    try{if(window.Notification&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('Family Expenses',{body:msg,icon:'icons/icon-192.png',tag:'fe-remind'})).catch(()=>{})}catch(e){}
+    if(!document.hidden)toast('📝 '+msg,'Add',()=>{location.hash='#expenses';setTimeout(()=>{Exp.form()},400)},9000)},
+  async remind(){const sy=DB.state.sync;const r=await Sync.api('remind',{familyId:sy.familyId,key:sy.key,memberId:DB.me()?.id});sy.nudgeSeen=r.at;DB.persist();return r},
   async kick(force){
     const sy=DB.state.sync;if(!sy||DB.state.removed)return false;
     if(!navigator.onLine){Sync.err='Offline';return false}
@@ -44,6 +53,7 @@ const Sync={
         if(x.current){if(i>=0)ms[i]=x.current;else ms.push(x.current)}else if(i>=0)ms.splice(i,1);
         toast('That mobile number is already registered, so the change was not saved',null,null,5000)}});
       if(r.name&&DB.fam()&&DB.fam().name!==r.name){DB.fam().name=r.name;Brand.apply()}
+      Sync.nudge(r.nudge);
       const wasLocked=DB.state.inactive;DB.state.inactive=false;DB.persist();
       if(full&&r.docs.length<2000){ // the server is the truth (skipped if the reply was cut off at the server's 2000-record limit); keep only what this phone has not sent yet
         const live={};DB.COLS.forEach(c=>live[c]=[]);r.docs.forEach(({c,d,del})=>{if(!del&&live[c])live[c].push(d)});
